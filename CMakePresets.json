@@ -1,0 +1,36 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 23,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "host-mingw",
+      "displayName": "Host PC Tests (MinGW GCC + GTest)",
+      "generator": "MinGW Makefiles",
+      "binaryDir": "${sourceDir}/build/host-mingw",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "SDK_BUILD_TESTS": "ON",
+        "SDK_STRICT_WARNINGS": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "host-mingw",
+      "configurePreset": "host-mingw"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "host-mingw",
+      "configurePreset": "host-mingw",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
+  ]
+}

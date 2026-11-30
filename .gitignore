@@ -1,0 +1,22 @@
+# Build artifacts
+build/
+out/
+*.o
+*.a
+*.exe
+*.elf
+*.bin
+*.hex
+*.map
+*.d
+
+# IDE & Editor
+.vscode/
+.idea/
+.cache/
+compile_commands.json
+*.user
+*.suo
+*.swp
+.DS_Store
+Thumbs.db
