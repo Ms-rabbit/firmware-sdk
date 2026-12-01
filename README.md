@@ -60,6 +60,7 @@ cmake --build --preset arm-cortex-m33
 | Layer 2 (`components`) | `strain`（多通道 `StrainBridge` + 1D 标量卡尔曼） | `sdk::strain` | ✅ 已落地 | [docs/modules/strain.md](docs/modules/strain.md) |
 | Layer 2 (`components`) | `motor`（`IMotorDriver` + 多实例 `GaiaMotorDriver`） | `sdk::motor` | ✅ 已落地 | [docs/modules/motor.md](docs/modules/motor.md) |
 | Layer 2 (`components`) | `motion`（`Joint` / `JointController` / `JointActuator`） | `sdk::motion` | ✅ 已落地 | [docs/modules/motion.md](docs/modules/motion.md) |
+| Layer 2 (`components`) | `tactile`（多维度电子皮肤 `ESkinMatrix<R, C>` 双缓冲驱动） | `sdk::tactile` | ✅ 已落地 | [docs/modules/tactile.md](docs/modules/tactile.md) |
 
 ## 四、团队文档导航
 
@@ -77,3 +78,4 @@ cmake --build --preset arm-cortex-m33
 - [strain 模块说明书](docs/modules/strain.md)
 - [motor 模块说明书](docs/modules/motor.md)
 - [motion 模块说明书](docs/modules/motion.md)
+- [tactile 模块说明书](docs/modules/tactile.md)

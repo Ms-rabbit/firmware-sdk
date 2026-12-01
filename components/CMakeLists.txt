@@ -134,3 +134,19 @@ target_link_libraries(sdk_motion
     PRIVATE
         sdk_internal_warnings
 )
+
+# 8. sdk::tactile (C++17 多维度电子皮肤压力矩阵驱动，含纯 C11 硬件契约与双缓冲零撕裂快照)
+add_library(sdk_tactile STATIC
+    src/tactile/eskin_matrix.cpp
+)
+add_library(sdk::tactile ALIAS sdk_tactile)
+target_include_directories(sdk_tactile
+    PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+)
+target_link_libraries(sdk_tactile
+    PUBLIC
+        plat::sync
+    PRIVATE
+        sdk_internal_warnings
+)

@@ -245,3 +245,30 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(test_motion PRIVATE -Wall -Wextra -Werror)
 endif()
 gtest_discover_tests(test_motion TEST_PREFIX "sdk.motion.")
+
+# -----------------------------------------------------------------------------
+# 10. Layer 2: sdk::tactile 门禁与单测
+# -----------------------------------------------------------------------------
+add_executable(test_eskin_hw_c
+    components/tactile/test_eskin_hw_c.c
+)
+target_link_libraries(test_eskin_hw_c PRIVATE sdk::tactile)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(test_eskin_hw_c PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+endif()
+add_test(NAME sdk.tactile.hw_c11_compat COMMAND test_eskin_hw_c)
+
+add_executable(test_tactile_noexcept
+    components/tactile/test_tactile_noexcept.cpp
+)
+target_link_libraries(test_tactile_noexcept PRIVATE sdk::tactile sdk_internal_warnings)
+add_test(NAME sdk.tactile.cxx17_noexcept COMMAND test_tactile_noexcept)
+
+add_executable(test_eskin
+    components/tactile/test_eskin.cpp
+)
+target_link_libraries(test_eskin PRIVATE sdk::tactile GTest::gtest_main)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(test_eskin PRIVATE -Wall -Wextra -Werror)
+endif()
+gtest_discover_tests(test_eskin TEST_PREFIX "sdk.tactile.")
