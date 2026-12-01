@@ -67,3 +67,63 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(test_container PRIVATE -Wall -Wextra -Werror)
 endif()
 gtest_discover_tests(test_container TEST_PREFIX "plat.container.")
+
+# -----------------------------------------------------------------------------
+# 3. plat::storage 门禁与单测
+# -----------------------------------------------------------------------------
+add_executable(test_storage_c
+    platform/storage/test_storage_c.c
+)
+target_link_libraries(test_storage_c PRIVATE plat::storage)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(test_storage_c PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+endif()
+add_test(NAME plat.storage.c11_compat COMMAND test_storage_c)
+
+add_executable(test_storage
+    platform/storage/test_storage.cpp
+)
+target_include_directories(test_storage PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/fakes")
+target_link_libraries(test_storage PRIVATE plat::storage GTest::gtest_main)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(test_storage PRIVATE -Wall -Wextra -Werror)
+endif()
+gtest_discover_tests(test_storage TEST_PREFIX "plat.storage.")
+
+# -----------------------------------------------------------------------------
+# 4. plat::bus 与 plat::comm 门禁与单测
+# -----------------------------------------------------------------------------
+add_executable(test_bus_c
+    platform/bus/test_bus_c.c
+)
+target_link_libraries(test_bus_c PRIVATE plat::bus)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(test_bus_c PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+endif()
+add_test(NAME plat.bus.c11_compat COMMAND test_bus_c)
+
+add_executable(test_bus_comm_noexcept
+    platform/comm/test_bus_comm_noexcept.cpp
+)
+target_link_libraries(test_bus_comm_noexcept PRIVATE plat::bus plat::comm sdk_internal_warnings)
+add_test(NAME plat.bus_comm.cxx17_noexcept COMMAND test_bus_comm_noexcept)
+
+add_executable(test_bus
+    platform/bus/test_bus.cpp
+)
+target_include_directories(test_bus PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/fakes")
+target_link_libraries(test_bus PRIVATE plat::bus GTest::gtest_main)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(test_bus PRIVATE -Wall -Wextra -Werror)
+endif()
+gtest_discover_tests(test_bus TEST_PREFIX "plat.bus.")
+
+add_executable(test_comm
+    platform/comm/test_comm.cpp
+)
+target_include_directories(test_comm PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/fakes")
+target_link_libraries(test_comm PRIVATE plat::comm GTest::gtest_main)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(test_comm PRIVATE -Wall -Wextra -Werror)
+endif()
+gtest_discover_tests(test_comm TEST_PREFIX "plat.comm.")

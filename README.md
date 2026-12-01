@@ -35,9 +35,9 @@ ctest --preset host-mingw --verbose
 | Layer 1 (`platform`) | `base`（端序 / CRC32 / SHA256 / 回绕时间） | `plat::base` | ✅ 已落地 | [docs/modules/base.md](docs/modules/base.md) |
 | Layer 1 (`platform`) | `sync`（临界区 / SeqLock / SnapshotSlot） | `plat::sync` | ✅ 已落地 | [docs/modules/sync.md](docs/modules/sync.md) |
 | Layer 1 (`platform`) | `container`（零堆静态环形队列） | `plat::container` | ✅ 已落地 | [docs/modules/container.md](docs/modules/container.md) |
-| Layer 1 (`platform`) | `storage`（双扇区块存储 / 循环日志） | `plat::storage` | ⏳ 待迁入 | — |
-| Layer 1 (`platform`) | `bus`（`can_bus` / `uart_bus`） | `plat::bus` | ⏳ 待迁入 | — |
-| Layer 1 (`platform`) | `comm`（`CommHub` / `CanFdTransport` / `SessionLease`） | `plat::comm` | ⏳ 待迁入 | — |
+| Layer 1 (`platform`) | `storage`（双扇区块存储 / 循环日志） | `plat::storage` | ✅ 已落地 | [docs/modules/storage.md](docs/modules/storage.md) |
+| Layer 1 (`platform`) | `bus`（纯 C11 `can_bus` / 零 RTOS 依赖 `uart_bus`） | `plat::bus` (`plat::can_bus` / `plat::uart_bus`) | ✅ 已落地 | [docs/modules/bus.md](docs/modules/bus.md) |
+| Layer 1 (`platform`) | `comm`（`CommHub` / `CanFdTransport` / `SessionLease`） | `plat::comm` | ✅ 已落地 | [docs/modules/comm.md](docs/modules/comm.md) |
 | Layer 2 (`components`) | `protocol` / `drivers` / `motion` / `storage_svc` | `sdk::*` | ⏳ 待迁入 | — |
 
 ## 四、团队文档导航
@@ -47,3 +47,6 @@ ctest --preset host-mingw --verbose
 - [base 模块说明书](docs/modules/base.md)
 - [sync 模块说明书](docs/modules/sync.md)
 - [container 模块说明书](docs/modules/container.md)
+- [storage 模块说明书](docs/modules/storage.md)
+- [bus 模块说明书](docs/modules/bus.md)
+- [comm 模块说明书](docs/modules/comm.md)
