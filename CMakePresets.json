@@ -8,12 +8,26 @@
   "configurePresets": [
     {
       "name": "host-mingw",
-      "displayName": "Host PC Tests (MinGW GCC + GTest)",
+      "displayName": "Host PC Tests & Examples (MinGW GCC + GTest)",
       "generator": "MinGW Makefiles",
       "binaryDir": "${sourceDir}/build/host-mingw",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
         "SDK_BUILD_TESTS": "ON",
+        "SDK_BUILD_EXAMPLES": "ON",
+        "SDK_STRICT_WARNINGS": "ON"
+      }
+    },
+    {
+      "name": "arm-cortex-m33",
+      "displayName": "ARM Cortex-M33 Static Libraries (arm-none-eabi-gcc/g++, FPv5-SP-D16 hard)",
+      "generator": "MinGW Makefiles",
+      "toolchainFile": "${sourceDir}/cmake/arm-cortex-m33.cmake",
+      "binaryDir": "${sourceDir}/build/arm-cortex-m33",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "SDK_BUILD_TESTS": "OFF",
+        "SDK_BUILD_EXAMPLES": "OFF",
         "SDK_STRICT_WARNINGS": "ON"
       }
     }
@@ -22,6 +36,10 @@
     {
       "name": "host-mingw",
       "configurePreset": "host-mingw"
+    },
+    {
+      "name": "arm-cortex-m33",
+      "configurePreset": "arm-cortex-m33"
     }
   ],
   "testPresets": [

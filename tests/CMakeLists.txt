@@ -127,3 +127,121 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(test_comm PRIVATE -Wall -Wextra -Werror)
 endif()
 gtest_discover_tests(test_comm TEST_PREFIX "plat.comm.")
+
+# -----------------------------------------------------------------------------
+# 5. Layer 2: sdk::ota (ota_protocol + boot_record) 门禁与单测
+# -----------------------------------------------------------------------------
+add_executable(test_ota_c
+    components/ota/test_ota_c.c
+)
+target_link_libraries(test_ota_c PRIVATE sdk::ota)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(test_ota_c PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+endif()
+add_test(NAME sdk.ota.c11_compat COMMAND test_ota_c)
+
+add_executable(test_ota
+    components/ota/test_ota.cpp
+)
+target_include_directories(test_ota PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/fakes")
+target_link_libraries(test_ota PRIVATE sdk::ota GTest::gtest_main)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(test_ota PRIVATE -Wall -Wextra -Werror)
+endif()
+gtest_discover_tests(test_ota TEST_PREFIX "sdk.ota.")
+
+# -----------------------------------------------------------------------------
+# 6. Layer 2: sdk::finger_protocol 门禁与单测
+# -----------------------------------------------------------------------------
+add_executable(test_finger_protocol_c
+    components/protocol/test_finger_protocol_c.c
+)
+target_link_libraries(test_finger_protocol_c PRIVATE sdk::finger_protocol)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(test_finger_protocol_c PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+endif()
+add_test(NAME sdk.protocol.c11_compat COMMAND test_finger_protocol_c)
+
+add_executable(test_finger_protocol
+    components/protocol/test_finger_protocol.cpp
+)
+target_link_libraries(test_finger_protocol PRIVATE sdk::finger_protocol GTest::gtest_main)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(test_finger_protocol PRIVATE -Wall -Wextra -Werror)
+endif()
+gtest_discover_tests(test_finger_protocol TEST_PREFIX "sdk.protocol.")
+
+# -----------------------------------------------------------------------------
+# 7. Layer 2: sdk::encoder & sdk::strain 门禁与单测
+# -----------------------------------------------------------------------------
+add_executable(test_sensor_hw_c
+    components/sensors/test_sensor_hw_c.c
+)
+target_link_libraries(test_sensor_hw_c PRIVATE sdk::encoder sdk::strain)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(test_sensor_hw_c PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+endif()
+add_test(NAME sdk.sensors.hw_c11_compat COMMAND test_sensor_hw_c)
+
+add_executable(test_sensors_noexcept
+    components/sensors/test_sensors_noexcept.cpp
+)
+target_link_libraries(test_sensors_noexcept PRIVATE sdk::encoder sdk::strain sdk_internal_warnings)
+add_test(NAME sdk.sensors.cxx17_noexcept COMMAND test_sensors_noexcept)
+
+add_executable(test_encoder
+    components/sensors/test_encoder.cpp
+)
+target_include_directories(test_encoder PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/fakes")
+target_link_libraries(test_encoder PRIVATE sdk::encoder GTest::gtest_main)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(test_encoder PRIVATE -Wall -Wextra -Werror)
+endif()
+gtest_discover_tests(test_encoder TEST_PREFIX "sdk.encoder.")
+
+add_executable(test_strain
+    components/sensors/test_strain.cpp
+)
+target_include_directories(test_strain PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/fakes")
+target_link_libraries(test_strain PRIVATE sdk::strain GTest::gtest_main)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(test_strain PRIVATE -Wall -Wextra -Werror)
+endif()
+gtest_discover_tests(test_strain TEST_PREFIX "sdk.strain.")
+
+# -----------------------------------------------------------------------------
+# 8. Layer 2: sdk::motor 门禁与端到端单测
+# -----------------------------------------------------------------------------
+add_executable(test_motor_noexcept
+    components/motor/test_motor_noexcept.cpp
+)
+target_link_libraries(test_motor_noexcept PRIVATE sdk::motor sdk_internal_warnings)
+add_test(NAME sdk.motor.cxx17_noexcept COMMAND test_motor_noexcept)
+
+add_executable(test_motor
+    components/motor/test_motor.cpp
+)
+target_include_directories(test_motor PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/fakes")
+target_link_libraries(test_motor PRIVATE sdk::motor GTest::gtest_main)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(test_motor PRIVATE -Wall -Wextra -Werror)
+endif()
+gtest_discover_tests(test_motor TEST_PREFIX "sdk.motor.")
+
+# -----------------------------------------------------------------------------
+# 9. Layer 2: sdk::motion 门禁与单测
+# -----------------------------------------------------------------------------
+add_executable(test_motion_noexcept
+    components/motion/test_motion_noexcept.cpp
+)
+target_link_libraries(test_motion_noexcept PRIVATE sdk::motion sdk_internal_warnings)
+add_test(NAME sdk.motion.cxx17_noexcept COMMAND test_motion_noexcept)
+
+add_executable(test_motion
+    components/motion/test_motion.cpp
+)
+target_link_libraries(test_motion PRIVATE sdk::motion GTest::gtest_main)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(test_motion PRIVATE -Wall -Wextra -Werror)
+endif()
+gtest_discover_tests(test_motion TEST_PREFIX "sdk.motion.")

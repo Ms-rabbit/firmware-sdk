@@ -6,6 +6,7 @@ project(firmware_sdk
 )
 
 option(SDK_BUILD_TESTS "Build PC host unit tests using GoogleTest" ON)
+option(SDK_BUILD_EXAMPLES "Build PC host end-to-end integration examples" ON)
 option(SDK_STRICT_WARNINGS "Enable -Wall -Wextra -Werror on SDK targets" ON)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -40,9 +41,16 @@ add_subdirectory(platform)
 # Layer 2: 产品线共享组件（单向依赖 platform/）
 add_subdirectory(components)
 
-# PC 宿主机单元测试套件
-if(SDK_BUILD_TESTS)
-    include(CTest)
-    enable_testing()
-    add_subdirectory(tests)
+# PC 宿主机单元测试套件与端到端集成示例（交叉编译时自动屏蔽）
+if(NOT CMAKE_CROSSCOMPILING)
+    if(SDK_BUILD_TESTS OR SDK_BUILD_EXAMPLES)
+        include(CTest)
+        enable_testing()
+    endif()
+    if(SDK_BUILD_TESTS)
+        add_subdirectory(tests)
+    endif()
+    if(SDK_BUILD_EXAMPLES)
+        add_subdirectory(examples)
+    endif()
 endif()

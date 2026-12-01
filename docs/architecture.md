@@ -31,10 +31,11 @@ firmware-sdk/
 └── tests/                         # 对应 platform/ 与 components/ 的独立 PC 单测
 ```
 
-### 三条铁律（由 CMake Target 与单测强制兜底）
+### 四条铁律（由 CMake Target 与单测强制兜底）
 1. **依赖只允许向下**：`board/app → components → platform → C/C++ std`。`platform/` 下的 CMake Target 绝不链接 `components/`。
 2. **绝不触碰芯片寄存器**：整个 `firmware-sdk` 禁止出现 `gd32*.h`、`stm32*.h`、`bsp_*.h`；所有硬件访问必须抽象为纯 C 操作函数表（`*_hw.h`）或极简虚接口。
-3. **每迁入一个模块，必须同步带齐 3 件套**：`代码 + docs/modules/<name>.md + tests/ 宿主机单测`。
+3. **零库内全局实例**：所有外设驱动与总线中间件只提供类型/类定义，**SDK 内部严禁声明全局或文件级静态实例**；实例一律由板卡主程序装配层按拓扑声明并注入 `*_HwOps_t + void *ctx`。
+4. **每迁入一个模块，必须同步带齐 3 件套**：`代码 + docs/modules/<name>.md + tests/ 宿主机单测`。
 
 ---
 
