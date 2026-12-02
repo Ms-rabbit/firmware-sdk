@@ -129,50 +129,29 @@ endif()
 gtest_discover_tests(test_comm TEST_PREFIX "plat.comm.")
 
 # -----------------------------------------------------------------------------
-# 5. Layer 2: sdk::ota (ota_protocol + boot_record) 门禁与单测
+# 5. Layer 2: sdk::boot_record (固件试运行双副本持久化) 门禁与单测
 # -----------------------------------------------------------------------------
 add_executable(test_ota_c
     components/ota/test_ota_c.c
 )
-target_link_libraries(test_ota_c PRIVATE sdk::ota)
+target_link_libraries(test_ota_c PRIVATE sdk::boot_record)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(test_ota_c PRIVATE -Wall -Wextra -Werror -pedantic-errors)
 endif()
-add_test(NAME sdk.ota.c11_compat COMMAND test_ota_c)
+add_test(NAME sdk.boot_record.c11_compat COMMAND test_ota_c)
 
 add_executable(test_ota
     components/ota/test_ota.cpp
 )
 target_include_directories(test_ota PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/fakes")
-target_link_libraries(test_ota PRIVATE sdk::ota GTest::gtest_main)
+target_link_libraries(test_ota PRIVATE sdk::boot_record GTest::gtest_main)
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(test_ota PRIVATE -Wall -Wextra -Werror)
 endif()
-gtest_discover_tests(test_ota TEST_PREFIX "sdk.ota.")
+gtest_discover_tests(test_ota TEST_PREFIX "sdk.boot_record.")
 
 # -----------------------------------------------------------------------------
-# 6. Layer 2: sdk::finger_protocol 门禁与单测
-# -----------------------------------------------------------------------------
-add_executable(test_finger_protocol_c
-    components/protocol/test_finger_protocol_c.c
-)
-target_link_libraries(test_finger_protocol_c PRIVATE sdk::finger_protocol)
-if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(test_finger_protocol_c PRIVATE -Wall -Wextra -Werror -pedantic-errors)
-endif()
-add_test(NAME sdk.protocol.c11_compat COMMAND test_finger_protocol_c)
-
-add_executable(test_finger_protocol
-    components/protocol/test_finger_protocol.cpp
-)
-target_link_libraries(test_finger_protocol PRIVATE sdk::finger_protocol GTest::gtest_main)
-if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(test_finger_protocol PRIVATE -Wall -Wextra -Werror)
-endif()
-gtest_discover_tests(test_finger_protocol TEST_PREFIX "sdk.protocol.")
-
-# -----------------------------------------------------------------------------
-# 7. Layer 2: sdk::encoder & sdk::strain 门禁与单测
+# 6. Layer 2: sdk::encoder & sdk::strain 门禁与单测
 # -----------------------------------------------------------------------------
 add_executable(test_sensor_hw_c
     components/sensors/test_sensor_hw_c.c

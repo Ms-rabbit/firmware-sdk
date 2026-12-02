@@ -110,3 +110,36 @@ TEST(Ma600Test, PollAtZeroMsWraparoundDmaPipelineAndMultiInstance)
     EXPECT_NEAR(static_cast<double>(r2.position_urad), 3141592.0, 2.0);
     EXPECT_NE(r1.position_urad, r2.position_urad);
 }
+
+TEST(Ma600Test, RetrySelfTestAndNonBlockingStoreBlock0)
+{
+    test::FakeMa600Hw   hw{};
+    sdk::encoder::Ma600 enc{test::FakeMa600Hw::kOps, &hw, 50U};
+    ASSERT_TRUE(enc.init());
+
+    /* 1. 首次自检失败后通过 retrySelfTest 恢复 */
+    hw.ftm_90deg_angle_lsb = 1000U;
+    EXPECT_FALSE(enc.retrySelfTest());
+    EXPECT_TRUE(enc.isSelfTestDone());
+    EXPECT_FALSE(enc.isSelfTestPassed());
+    EXPECT_FALSE(enc.isOnline());
+
+    hw.ftm_90deg_angle_lsb = 16384U;
+    EXPECT_TRUE(enc.retrySelfTest());
+    EXPECT_TRUE(enc.isSelfTestPassed());
+    EXPECT_TRUE(enc.isOnline());
+
+    /* 2. 非阻塞 NVM Block 0 烧录原语（成功与 0x1A 错误位检测） */
+    ASSERT_TRUE(enc.writeReg(sdk::encoder::ma600_reg::kBct, 138U));
+    ASSERT_TRUE(enc.startStoreBlock0());
+    EXPECT_EQ(hw.store_block0_count, 1U);
+
+    uint8_t err_flags = 0xFFU;
+    hw.regs[sdk::encoder::ma600_reg::kErrorFlags] = 0x00U;
+    EXPECT_TRUE(enc.finishStoreBlock0(err_flags));
+    EXPECT_EQ(err_flags, 0x00U);
+
+    hw.regs[sdk::encoder::ma600_reg::kErrorFlags] = 0x80U;
+    EXPECT_FALSE(enc.finishStoreBlock0(err_flags));
+    EXPECT_EQ(err_flags, 0x80U);
+}

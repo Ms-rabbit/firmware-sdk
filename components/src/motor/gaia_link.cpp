@@ -4,6 +4,7 @@
 */
 #include "sdk/motor/detail/gaia_link.hpp"
 #include "plat/sync/critical_guard.hpp"
+#include <cmath>
 #include <cstring>
 
 namespace sdk::motor::detail {
@@ -43,6 +44,7 @@ bool GaiaLink::init() noexcept
     stop_wire_ms_     = 0U;
     stop_baseline_    = 0U;
     in_flight_        = InFlight::None;
+    pos_speed_rpm_    = gaia_protocol::kDefaultPosSpeedRpm;
     return true;
 }
 
@@ -118,10 +120,27 @@ void GaiaLink::poll(uint32_t now_ms, GaiaDevice& dev) noexcept
     kickNext();
 }
 
+void GaiaLink::setPositionSpeedRpm(float rpm) noexcept
+{
+    if (!std::isfinite(rpm))
+    {
+        return;
+    }
+    if (rpm < 0.0f)
+    {
+        rpm = 0.0f;
+    }
+    else if (rpm > gaia_protocol::kMaxRpm)
+    {
+        rpm = gaia_protocol::kMaxRpm;
+    }
+    pos_speed_rpm_ = rpm;
+}
+
 SendResult GaiaLink::sendTarget(const Command& cmd) noexcept
 {
     uint8_t frame[gaia_protocol::kFrameLen];
-    if (gaia_protocol::packCommandFrame(dev_id_, cmd, frame) == 0U)
+    if (gaia_protocol::packCommandFrame(dev_id_, cmd, frame, pos_speed_rpm_) == 0U)
     {
         return SendResult::ParamError;
     }

@@ -39,6 +39,7 @@ void GaiaDevice::mergeFrame(uint8_t index, const uint8_t payload[8], uint32_t no
             info_.info1.angle_q7    = ByteOrder_ReadLE16S(payload + 4U);
             info_.info1.vbus_q7     = ByteOrder_ReadLE16(payload + 6U);
             info_.info1_count++;
+            info_.info1_ms          = now_ms;
             info_.valid_mask |= (1U << 0U);
 
             module_fsm_             = info_.info1.fsm;
@@ -60,6 +61,7 @@ void GaiaDevice::mergeFrame(uint8_t index, const uint8_t payload[8], uint32_t no
             info_.info2.speed_q15 = ByteOrder_ReadLE16S(payload + 4U);
             info_.info2.angle_q7  = ByteOrder_ReadLE16S(payload + 6U);
             info_.info2_count++;
+            info_.info2_ms        = now_ms;
             info_.valid_mask |= (1U << 1U);
 
             state_.current_ma      = gaia_protocol::q15ToMa(info_.info2.q_cur_q15);

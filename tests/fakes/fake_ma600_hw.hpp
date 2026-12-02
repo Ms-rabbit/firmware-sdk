@@ -16,13 +16,15 @@ public:
         None = 0U,
         ReadRegResponse,
         WriteRegPayload,
-        WriteRegEcho
+        WriteRegEcho,
+        StoreBlock0Confirm
     };
 
     bool                    init_ok{true};
     bool                    fail_next_transfer{false};
     bool                    cs_high{true};
     uint32_t                total_delay_us{0U};
+    uint32_t                store_block0_count{0U};
     uint16_t                physical_angle_lsb{12345U};
     uint16_t                ftm_90deg_angle_lsb{16384U};
     std::array<uint8_t, 32> regs{};
@@ -114,6 +116,15 @@ public:
                 self->pending = PendingOp::None;
                 break;
 
+            case PendingOp::StoreBlock0Confirm:
+                if (tx_val == 0xEA00U)
+                {
+                    self->store_block0_count++;
+                }
+                rx            = 0U;
+                self->pending = PendingOp::None;
+                break;
+
             case PendingOp::None:
             default:
                 if (tx_val == 0x0000U)
@@ -128,6 +139,10 @@ public:
                 else if (tx_val == 0xEA54U)
                 {
                     self->pending = PendingOp::WriteRegPayload;
+                }
+                else if (tx_val == 0xEA55U)
+                {
+                    self->pending = PendingOp::StoreBlock0Confirm;
                 }
                 break;
         }

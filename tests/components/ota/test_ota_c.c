@@ -1,9 +1,8 @@
 /*!
     \file       test_ota_c.c
-    \brief      纯 C11 (-pedantic-errors) 严格兼容校验：sdk::ota_protocol + sdk::boot_record
+    \brief      纯 C11 (-pedantic-errors) 严格兼容校验：sdk::boot_record
 */
 #include "sdk/ota/boot_record.h"
-#include "sdk/ota/ota_protocol.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -69,18 +68,7 @@ static const StorageHwOps_t kTinyFlashOps = {
 
 int main(void)
 {
-    /* 1. ota_protocol 纯 C11 校验 */
-    const uint8_t uid[12] = {1U, 2U, 3U, 4U, 5U, 6U, 7U, 8U, 9U, 10U, 11U, 12U};
-    ota_frame_t   req_frame;
-    ota_build_enter_req(&req_frame, 3U, 0x11223344U, uid, 7U);
-
-    ota_enter_req_t parsed;
-    C_CHECK(ota_parse_enter_req(req_frame.id, req_frame.data, req_frame.len, 3U, &parsed));
-    C_CHECK(parsed.token == 0x11223344U);
-    C_CHECK(parsed.boot_counter == 7U);
-    C_CHECK(memcmp(parsed.device_uid, uid, 12U) == 0);
-
-    /* 2. boot_record 纯 C11 校验 */
+    /* boot_record 纯 C11 校验 */
     TinyFlash_t flash;
     flash.base_addr   = 0x08070000U;
     flash.sector_size = 4096U;

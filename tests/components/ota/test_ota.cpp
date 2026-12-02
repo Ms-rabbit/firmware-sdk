@@ -1,79 +1,13 @@
 /*!
     \file       test_ota.cpp
-    \brief      GoogleTest 单元测试：sdk::ota_protocol & sdk::boot_record
+    \brief      GoogleTest 单元测试：sdk::boot_record
 */
 #include <gtest/gtest.h>
 
 #include "fake_flash_hw.hpp"
-#include "plat/base/byte_order.h"
 #include "sdk/ota/boot_record.h"
-#include "sdk/ota/ota_protocol.h"
 
 #include <cstring>
-
-TEST(OtaProtocolTest, EnterAndInfoRoundTripAndRejections)
-{
-    const uint8_t uid[12] = {0x10U, 0x20U, 0x30U, 0x40U, 0x50U, 0x60U,
-                             0x70U, 0x80U, 0x90U, 0xA0U, 0xB0U, 0xC0U};
-
-    /* 1. Enter Request 构建与解析 */
-    ota_frame_t req{};
-    ota_build_enter_req(&req, 5U, 0xDEADBEEFU, uid, 42U);
-    EXPECT_EQ(req.id, ota_can_id_req(5U, OTA_TOPIC_ENTER));
-    EXPECT_EQ(req.len, 32U);
-    EXPECT_TRUE(ota_is_enter_frame(req.id, 5U));
-    EXPECT_FALSE(ota_is_enter_frame(req.id, 6U));
-
-    ota_enter_req_t parsed{};
-    ASSERT_TRUE(ota_parse_enter_req(req.id, req.data, req.len, 5U, &parsed));
-    EXPECT_EQ(parsed.token, 0xDEADBEEFU);
-    EXPECT_EQ(parsed.boot_counter, 42U);
-    EXPECT_EQ(std::memcmp(parsed.device_uid, uid, 12U), 0);
-
-    /* 拒绝：长度不对 / 0 token / 尾部保留字节非零 / 节点不匹配 */
-    EXPECT_FALSE(ota_parse_enter_req(req.id, req.data, 16U, 5U, &parsed));
-    EXPECT_FALSE(ota_parse_enter_req(req.id, req.data, req.len, 4U, &parsed));
-
-    ota_frame_t bad_tail = req;
-    bad_tail.data[28]    = 1U;
-    EXPECT_FALSE(ota_parse_enter_req(bad_tail.id, bad_tail.data, bad_tail.len, 5U, &parsed));
-
-    ota_frame_t zero_tok{};
-    ota_build_enter_req(&zero_tok, 5U, 0U, uid, 42U);
-    EXPECT_FALSE(ota_parse_enter_req(zero_tok.id, zero_tok.data, zero_tok.len, 5U, &parsed));
-
-    /* 2. Enter Reply 构建 */
-    ota_frame_t reply{};
-    ota_build_enter_reply(&reply, 5U, parsed.echo_header, 42U, OTA_ENTER_STATUS_OK);
-    EXPECT_EQ(reply.id, ota_can_id_resp(5U, OTA_RESP_TYPE_ENTER));
-    EXPECT_EQ(reply.len, 16U);
-    EXPECT_EQ(std::memcmp(reply.data, parsed.echo_header, 8U), 0);
-    EXPECT_EQ(reply.data[8], OTA_TOPIC_ENTER);
-    EXPECT_EQ(reply.data[9], OTA_ENTER_STATUS_OK);
-    EXPECT_EQ(ByteOrder_ReadLE32(reply.data + 12U), 42U);
-
-    /* 3. Info Request 解析与 Info Response 构建 */
-    uint8_t info_req[8] = {1U, 0U, 0U, 0U, 0x78U, 0x56U, 0x34U, 0x12U};
-    const uint32_t info_id = ota_can_id_req(5U, OTA_TOPIC_INFO);
-    EXPECT_TRUE(ota_is_info_frame(info_id, 5U));
-
-    uint32_t tok = 0U;
-    uint8_t  echo[8]{};
-    ASSERT_TRUE(ota_parse_info_req(info_id, info_req, 8U, 5U, &tok, echo));
-    EXPECT_EQ(tok, 0x12345678U);
-    EXPECT_EQ(std::memcmp(echo, info_req, 8U), 0);
-
-    const ota_info_resp_params_t params{uid, 42U, 0x60000U, 1U};
-    ota_frame_t                  info_resp{};
-    ota_build_info_resp(&info_resp, 5U, echo, &params);
-    EXPECT_EQ(info_resp.id, ota_can_id_resp(5U, OTA_RESP_TYPE_INFO));
-    EXPECT_EQ(info_resp.len, 32U);
-    EXPECT_EQ(std::memcmp(info_resp.data + 8U, uid, 12U), 0);
-    EXPECT_EQ(ByteOrder_ReadLE32(info_resp.data + 20U), 42U);
-    EXPECT_EQ(ByteOrder_ReadLE32(info_resp.data + 24U), 0x60000U);
-    EXPECT_EQ(info_resp.data[28], 1U);
-    EXPECT_EQ(info_resp.data[29], OTA_INFO_PROTOCOL_VERSION);
-}
 
 TEST(BootRecordTest, RequestedTrialRollbackAndConfirmLifecycle)
 {

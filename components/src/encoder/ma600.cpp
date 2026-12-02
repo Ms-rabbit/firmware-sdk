@@ -11,10 +11,12 @@
 namespace sdk::encoder {
 
 namespace {
-constexpr uint16_t kCmdReadAngle      = 0x0000U;
-constexpr uint16_t kCmdReadRegPrefix  = 0xD200U;
-constexpr uint16_t kCmdWriteRegUnlock = 0xEA54U;
-constexpr uint32_t kDelayIdleRegUs    = 1U;
+constexpr uint16_t kCmdReadAngle        = 0x0000U;
+constexpr uint16_t kCmdReadRegPrefix    = 0xD200U;
+constexpr uint16_t kCmdWriteRegUnlock   = 0xEA54U;
+constexpr uint16_t kCmdStoreUnlock      = 0xEA55U;
+constexpr uint16_t kCmdStoreBlock0      = 0xEA00U;
+constexpr uint32_t kDelayIdleRegUs      = 1U;
 } // namespace
 
 /* =========================================================================
@@ -159,6 +161,7 @@ bool Ma600::init() noexcept
     offset_angle_lsb_     = 0U;
     dma_tx_word_          = 0U;
     dma_rx_word_          = 0U;
+    last_raw_word_        = 0U;
     boot_ms_              = 0U;
     last_sample_ms_       = 0U;
     bus_lock_depth_       = 0U;
@@ -169,6 +172,7 @@ bool Ma600::init() noexcept
     boot_ms_set_          = false;
     self_test_done_       = false;
     self_test_pass_       = false;
+    last_transfer_ok_     = false;
 
     if (!Ma600Hw_IsValid(&hw_))
     {
@@ -291,6 +295,26 @@ bool Ma600::executeSelfTest() noexcept
     return is_ok;
 }
 
+bool Ma600::retrySelfTest() noexcept
+{
+    const bool ok   = executeSelfTest();
+    self_test_done_ = true;
+    self_test_pass_ = ok;
+    if (ok)
+    {
+        fault_       = false;
+        error_count_ = 0U;
+    }
+    return ok;
+}
+
+void Ma600::invalidateSelfTest() noexcept
+{
+    self_test_done_ = true;
+    self_test_pass_ = false;
+    fault_          = true;
+}
+
 uint16_t Ma600::getAngleRaw() const noexcept
 {
     return static_cast<uint16_t>((angle_lsb_ - offset_angle_lsb_) & 0xFFFFU);
@@ -313,15 +337,19 @@ Ma600AngleSample Ma600::readAngle() noexcept
     BusGuard guard(*this);
     if (!guard.isAcquired())
     {
+        last_transfer_ok_ = false;
         return Ma600AngleSample{angle_lsb_, false};
     }
 
     uint16_t raw_word = 0U;
     if (!readAngleRaw16Locked(raw_word))
     {
+        last_transfer_ok_ = false;
         incrementErrorCount();
         return Ma600AngleSample{angle_lsb_, false};
     }
+    last_transfer_ok_ = true;
+    last_raw_word_    = raw_word;
     return sanitizeAndUpdate(raw_word);
 }
 
@@ -345,6 +373,54 @@ bool Ma600::writeReg(uint8_t reg, uint8_t value) noexcept
     }
     uint8_t echo = 0U;
     return writeRegisterLocked(reg, value, &echo) && (echo == value);
+}
+
+bool Ma600::startStoreBlock0() noexcept
+{
+    if (!Ma600Hw_IsValid(&hw_))
+    {
+        return false;
+    }
+    BusGuard guard(*this);
+    if (!guard.isAcquired())
+    {
+        return false;
+    }
+    if (!hw_.transfer_u16(ctx_, kCmdStoreUnlock, nullptr))
+    {
+        return false;
+    }
+    hw_.delay_us(ctx_, kDelayIdleRegUs);
+    if (!hw_.transfer_u16(ctx_, kCmdStoreBlock0, nullptr))
+    {
+        return false;
+    }
+    hw_.delay_us(ctx_, kDelayIdleRegUs);
+    return true;
+}
+
+bool Ma600::finishStoreBlock0(uint8_t& out_error_flags) noexcept
+{
+    out_error_flags = 0xFFU;
+    if (!Ma600Hw_IsValid(&hw_))
+    {
+        return false;
+    }
+    BusGuard guard(*this);
+    if (!guard.isAcquired())
+    {
+        return false;
+    }
+    if (!hw_.transfer_u16(ctx_, kCmdReadAngle, nullptr))
+    {
+        return false;
+    }
+    hw_.delay_us(ctx_, kDelayIdleRegUs);
+    if (!readRegisterLocked(ma600_reg::kErrorFlags, out_error_flags))
+    {
+        return false;
+    }
+    return (out_error_flags & ma600_reg::kErrorFlagsMask) == 0U;
 }
 
 bool Ma600::triggerSampleAsync() noexcept
@@ -372,6 +448,8 @@ void Ma600::onDmaCompleteISR() noexcept
         hw_.set_cs(ctx_, true);
     }
 
+    last_transfer_ok_ = true;
+    last_raw_word_    = dma_rx_word_;
     (void)sanitizeAndUpdate(dma_rx_word_);
     is_async_busy_ = false;
 }

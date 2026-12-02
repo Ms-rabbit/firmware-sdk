@@ -44,6 +44,9 @@ public:
     SendResult sendConfigRead(uint8_t index) noexcept;
     SendResult sendConfigWrite16(uint8_t index, uint16_t value_q15) noexcept;
 
+    void  setPositionSpeedRpm(float rpm) noexcept;
+    float positionSpeedRpm() const noexcept { return pos_speed_rpm_; }
+
     bool     enableDelivered() const noexcept;
     bool     stopDelivered() const noexcept;
     uint32_t enableWireMs() const noexcept { return enable_wire_ms_; }
@@ -91,6 +94,7 @@ private:
     uint32_t stop_wire_ms_{0U};
     uint32_t stop_baseline_{0U};
     InFlight in_flight_{InFlight::None};
+    float    pos_speed_rpm_{gaia_protocol::kDefaultPosSpeedRpm};
 };
 
 } // namespace detail

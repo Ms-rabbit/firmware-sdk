@@ -1,25 +1,9 @@
 # =============================================================================
 # Layer 2: Components 产品线共享组件
-# 架构铁律：仅允许单向依赖 plat::* 与其他 sdk::*，严禁出现芯片寄存器或 RTOS 头文件。
+# 架构铁律：仅允许单向依赖 plat::* 与其他 sdk::*，严禁出现芯片寄存器、RTOS 或上位机业务协议。
 # =============================================================================
 
-# 1. sdk::ota_protocol (纯 C11 OTA CAN 协议编解码，Bootloader + App 共用)
-add_library(sdk_ota_protocol STATIC
-    src/ota/ota_protocol.c
-)
-add_library(sdk::ota_protocol ALIAS sdk_ota_protocol)
-target_include_directories(sdk_ota_protocol
-    PUBLIC
-        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-)
-target_link_libraries(sdk_ota_protocol
-    PUBLIC
-        plat::base
-    PRIVATE
-        sdk_internal_warnings
-)
-
-# 2. sdk::boot_record (纯 C11 OTA 试运行状态机与双副本持久化，Bootloader + App 共用)
+# 1. sdk::boot_record (纯 C11 固件试运行状态机与双副本持久化，Bootloader + App 共用)
 add_library(sdk_boot_record STATIC
     src/ota/boot_record.c
 )
@@ -36,34 +20,7 @@ target_link_libraries(sdk_boot_record
         sdk_internal_warnings
 )
 
-# 聚合 Target：sdk::ota（Bootloader/App 也可仅按需链接上述单一子库）
-add_library(sdk_ota INTERFACE)
-add_library(sdk::ota ALIAS sdk_ota)
-target_link_libraries(sdk_ota
-    INTERFACE
-        sdk::ota_protocol
-        sdk::boot_record
-)
-
-# 3. sdk::finger_protocol (纯 C11 灵巧手 CAN-FD V2.0 业务协议栈，App / 上位机共用)
-add_library(sdk_finger_protocol STATIC
-    src/protocol/finger_protocol.c
-    src/protocol/finger_protocol_payload.c
-    src/protocol/finger_protocol_validate.c
-)
-add_library(sdk::finger_protocol ALIAS sdk_finger_protocol)
-target_include_directories(sdk_finger_protocol
-    PUBLIC
-        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-)
-target_link_libraries(sdk_finger_protocol
-    PUBLIC
-        plat::base
-    PRIVATE
-        sdk_internal_warnings
-)
-
-# 4. sdk::encoder (C++17 位置编码器抽象 + MPS MA600 多实例驱动)
+# 2. sdk::encoder (C++17 位置编码器抽象 + MPS MA600 多实例驱动)
 add_library(sdk_encoder STATIC
     src/encoder/ma600.cpp
 )

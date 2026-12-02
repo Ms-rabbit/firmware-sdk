@@ -1,6 +1,6 @@
 # 模块说明书：`plat::comm`（协议无关表驱动通信核心）
 
-- **CMake Target**：`plat::comm`（C++17 静态库，依赖 `plat::can_bus`）
+- **CMake Target**：`plat::comm`（C++17 静态库，依赖 `plat::can_bus` + `plat::base`）
 - **头文件目录**：`platform/include/plat/comm/`
 - **边界铁律**：零具体业务协议头文件依赖（不认识 CAN 协议号、电机、传感器），任何基于帧的通信产品均可直接复用。
 
@@ -23,6 +23,7 @@ flowchart LR
 | **`CommHub`** | `plat/comm/comm_hub.hpp` | 接收按 `RxRoute[]` 掩码 + 模式门禁分发；发送按 `TxSlot[]` 优先级、空闲槽位水位线与单拍突发上限调度 |
 | **`CanFdTransport`** | `plat/comm/can_fd_transport.hpp` | 桥接 `CommHub` 与 `CanBus`，查 `CanTxPolicy[]` 配置超时/可取消标记并回执 `ITxChannel::onTxDone(bool)` |
 | **`SessionLease`** | `plat/comm/session_lease.hpp` | 纯 4 字段连接租约与维护配置窗口状态机，状态变更递增 `generation()` 供通道同步重置 |
+| **`PhasedGrid` / `FaultEdgeTracker` / `HeartbeatScheduler`** | `plat/comm/telemetry_schedulers.hpp` | 纯算法、零协议依赖的 1/N 错相周期网格、故障位图边沿限频器与周期心跳节拍器 |
 
 ---
 

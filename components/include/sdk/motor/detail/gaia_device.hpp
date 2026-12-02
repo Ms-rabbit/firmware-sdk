@@ -75,6 +75,8 @@ struct GaiaInfo {
     uint32_t info5_count{0U};
     uint32_t info6_count{0U};
     uint32_t info7_count{0U};
+    uint32_t info1_ms{0U};
+    uint32_t info2_ms{0U};
     uint32_t valid_mask{0U}; /*!< bit0..6 -> Info1..7 */
 };
 

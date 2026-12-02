@@ -7,7 +7,7 @@
 ```mermaid
 flowchart TD
     L3["Layer 3: 各板卡应用仓 (board/ + app/)<br/>BSP引脚、Boot移植、BoardTopology、SystemBoot/CommTask接线"]
-    L2["Layer 2: components/ (命名空间 sdk::, 头文件 sdk/...)<br/>产品线共享协议、器件驱动、运动控制与通用服务"]
+    L2["Layer 2: components/ (命名空间 sdk::, 头文件 sdk/...)<br/>跨板器件驱动、运动控制与本地试运行存储（零上位机业务协议）"]
     L1["Layer 1: platform/ (命名空间 plat::, 头文件 plat/...)<br/>跨项目纯机制底座：零产品协议、零芯片寄存器、零RTOS强依赖"]
 
     L3 --> L2
@@ -42,7 +42,7 @@ cmake --build --preset arm-cortex-m33
 
 ### 3. 板卡端到端接入示例
 
-- [examples/dual_axis_finger_board/main.cpp](examples/dual_axis_finger_board/main.cpp)：零全局实例、零堆、零异常的双轴灵巧手板卡完整闭环示范，同时作为 CTest 用例 `example.dual_axis_finger_board` 自动验证全链路咬合（`CAN-FD` → `CommHub` + `SessionLease` → `finger_protocol` → `JointActuator` 双编码器 `Ma600` + 纯电机轴 `GaiaMotorDriver` + `StrainBridge<2>` → `SeqLock` → 遥测回包）。
+- [examples/dual_axis_finger_board/main.cpp](examples/dual_axis_finger_board/main.cpp)：零全局实例、零堆、零异常的双轴板卡完整闭环示范，同时作为 CTest 用例 `example.dual_axis_finger_board` 自动验证全链路咬合（`CAN-FD` → `CommHub` + `SessionLease` → `JointActuator` 双编码器 `Ma600` + 纯电机轴 `GaiaMotorDriver` + `StrainBridge<2>` → `SeqLock` → 遥测回包，彻底不依赖任何上位机业务协议）。
 
 ## 三、模块迁入进度
 
@@ -53,9 +53,8 @@ cmake --build --preset arm-cortex-m33
 | Layer 1 (`platform`) | `container`（零堆静态环形队列） | `plat::container` | ✅ 已落地 | [docs/modules/container.md](docs/modules/container.md) |
 | Layer 1 (`platform`) | `storage`（双扇区块存储 / 循环日志） | `plat::storage` | ✅ 已落地 | [docs/modules/storage.md](docs/modules/storage.md) |
 | Layer 1 (`platform`) | `bus`（纯 C11 `can_bus` / 零 RTOS 依赖 `uart_bus`） | `plat::bus` (`plat::can_bus` / `plat::uart_bus`) | ✅ 已落地 | [docs/modules/bus.md](docs/modules/bus.md) |
-| Layer 1 (`platform`) | `comm`（`CommHub` / `CanFdTransport` / `SessionLease`） | `plat::comm` | ✅ 已落地 | [docs/modules/comm.md](docs/modules/comm.md) |
-| Layer 2 (`components`) | `ota`（纯 C11 `ota_protocol` / `boot_record` 试跑状态机） | `sdk::ota` (`sdk::ota_protocol` / `sdk::boot_record`) | ✅ 已落地 | [docs/modules/ota.md](docs/modules/ota.md) |
-| Layer 2 (`components`) | `protocol`（纯 C11 灵巧手 CAN-FD V2.0 业务协议栈） | `sdk::finger_protocol` | ✅ 已落地 | [docs/modules/protocol.md](docs/modules/protocol.md) |
+| Layer 1 (`platform`) | `comm`（`CommHub` / `CanFdTransport` / `SessionLease` / 遥测调度原语） | `plat::comm` | ✅ 已落地 | [docs/modules/comm.md](docs/modules/comm.md) |
+| Layer 2 (`components`) | `boot_record`（纯 C11 固件试运行状态机与双副本持久化） | `sdk::boot_record` | ✅ 已落地 | [docs/modules/ota.md](docs/modules/ota.md) |
 | Layer 2 (`components`) | `encoder`（`IEncoder` + 多实例 `Ma600`） | `sdk::encoder` | ✅ 已落地 | [docs/modules/encoder.md](docs/modules/encoder.md) |
 | Layer 2 (`components`) | `strain`（多通道 `StrainBridge` + 1D 标量卡尔曼） | `sdk::strain` | ✅ 已落地 | [docs/modules/strain.md](docs/modules/strain.md) |
 | Layer 2 (`components`) | `motor`（`IMotorDriver` + 多实例 `GaiaMotorDriver`） | `sdk::motor` | ✅ 已落地 | [docs/modules/motor.md](docs/modules/motor.md) |
@@ -72,8 +71,7 @@ cmake --build --preset arm-cortex-m33
 - [storage 模块说明书](docs/modules/storage.md)
 - [bus 模块说明书](docs/modules/bus.md)
 - [comm 模块说明书](docs/modules/comm.md)
-- [ota 模块说明书](docs/modules/ota.md)
-- [protocol 模块说明书](docs/modules/protocol.md)
+- [boot_record 模块说明书](docs/modules/ota.md)
 - [encoder 模块说明书](docs/modules/encoder.md)
 - [strain 模块说明书](docs/modules/strain.md)
 - [motor 模块说明书](docs/modules/motor.md)

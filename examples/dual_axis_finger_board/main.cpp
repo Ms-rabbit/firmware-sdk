@@ -4,7 +4,7 @@
     \details    本文件示范如何在 Layer 3 板卡工程中按“零全局实例、零堆、零异常、零 RTTI”原则
                 组装 firmware-sdk 的全部核心模块：
                   - 通信链路：plat::bus(can_bus) -> plat::comm(CanFdTransport + CommHub + SessionLease)
-                              -> sdk::finger_protocol (CAN-FD V2.0 编解码)
+                              -> 自定义极简示例线协议（演示 SDK 彻底协议无关）
                   - 轴 0（双编码器轴）：UartBus_t -> sdk::motor::GaiaMotorDriver + sdk::encoder::Ma600
                               -> sdk::motion::JointActuator (use_external_encoder = true)
                   - 轴 1（纯电机轴）  ：UartBus_t -> sdk::motor::GaiaMotorDriver
@@ -27,7 +27,6 @@
 #include "sdk/encoder/ma600.hpp"
 #include "sdk/motion/joint_actuator.hpp"
 #include "sdk/motor/gaia_motor_driver.hpp"
-#include "sdk/protocol/finger_protocol.h"
 #include "sdk/strain/strain_bridge.hpp"
 
 #include <cmath>
@@ -39,7 +38,6 @@ namespace {
 
 constexpr uint8_t  kBoardNodeId   = 4U;
 constexpr uint32_t kSessionId     = 0x20260001U;
-constexpr uint32_t kBootCounter   = 7U;
 constexpr uint32_t kSessionNonce  = 0xCAFE1234U;
 constexpr float    kAxis0Gear     = 2.0f; /* 双编码器轴减速比（示例便于单圈/多圈直观观测） */
 constexpr float    kAxis1Gear     = 3.0f; /* 纯电机轴减速比 */
@@ -316,26 +314,19 @@ struct BoardTelemetry {
     uint32_t                  timestamp_ms{0U};
 };
 
-plat::comm::Frame fpToCommFrame(const fp_frame_t& in) noexcept
+/* 极简示例 CAN-FD 线协议（仅用于本 Demo 演练 plat::comm 与运控/传感链路，不依赖外部上位机协议） */
+constexpr uint32_t kDemoIdSessionOpen = 0x100U | kBoardNodeId;
+constexpr uint32_t kDemoIdSessionResp = 0x180U | kBoardNodeId;
+constexpr uint32_t kDemoIdSetpoint    = 0x200U | kBoardNodeId;
+constexpr uint32_t kDemoIdMotorFb     = 0x300U | kBoardNodeId;
+constexpr uint32_t kDemoIdStrainFb    = 0x380U | kBoardNodeId;
+
+plat::comm::Frame makeDemoFrame(uint32_t id, uint8_t len) noexcept
 {
     plat::comm::Frame out{};
-    out.id    = in.id;
-    out.len   = in.len;
+    out.id    = id;
+    out.len   = len;
     out.flags = plat::comm::CanFrameFlag::FdExtBrs;
-    std::memcpy(out.data, in.data, in.len);
-    return out;
-}
-
-fp_frame_t commToFpFrame(const plat::comm::Frame& in) noexcept
-{
-    fp_frame_t out{};
-    out.id  = in.id;
-    out.len = in.len;
-    (void)fp_len_to_dlc(in.len, &out.dlc);
-    out.ext = 1U;
-    out.fdf = 1U;
-    out.brs = 1U;
-    std::memcpy(out.data, in.data, in.len);
     return out;
 }
 
@@ -442,56 +433,49 @@ public:
 
     void requestTelemetryBurst() noexcept { pending_telemetry_burst_ = true; }
 
-    /* plat::comm::IRxHandler：受理来自 CAN-FD 总线的业务帧 */
+    /* plat::comm::IRxHandler：受理来自 CAN-FD 总线的示例业务帧 */
     void onRx(const plat::comm::Frame& frame, uint32_t now_ms) override
     {
-        const fp_frame_t raw = commToFpFrame(frame);
-        fp_message_t     msg{};
-        fp_rx_info_t     info{};
-        if (fp_decode(&raw, kBoardNodeId, &msg, &info) != FP_OK)
+        if ((frame.id == kDemoIdSessionOpen) && (frame.len == 12U))
         {
-            return;
-        }
-
-        if (msg.type == FP_SESSION_OPEN)
-        {
-            (void)session_.bind(msg.session_id);
+            const uint32_t session_id = ByteOrder_ReadLE32(frame.data + 0U);
+            const uint32_t nonce      = ByteOrder_ReadLE32(frame.data + 4U);
+            (void)session_.bind(session_id);
             session_.markConfigured();
 
-            fp_message_t resp{};
-            resp.type                       = FP_SESSION_RESP;
-            resp.id                         = {3U, 2U, kBoardNodeId, FP_NODE_HOST, 5U};
-            resp.flags                      = FP_FLAG_RESPONSE_FINAL;
-            resp.sequence                   = msg.sequence;
-            resp.session_id                 = msg.session_id;
-            resp.payload.session_resp.result = FP_RESULT_OK;
-            resp.payload.session_resp.nonce  = msg.payload.session_open.nonce;
-            enqueueTx(resp);
+            plat::comm::Frame resp = makeDemoFrame(kDemoIdSessionResp, 12U);
+            ByteOrder_WriteLE32(resp.data + 0U, session_id);
+            ByteOrder_WriteLE32(resp.data + 4U, nonce);
+            resp.data[8] = 0U; /* OK */
+            (void)tx_pending_.push(resp);
             return;
         }
 
-        if (msg.type == FP_SETPOINT)
+        if ((frame.id == kDemoIdSetpoint) && (frame.len == 16U))
         {
-            if (!session_.isActiveFor(msg.session_id))
+            const uint32_t session_id  = ByteOrder_ReadLE32(frame.data + 0U);
+            const uint16_t seq         = ByteOrder_ReadLE16(frame.data + 4U);
+            const uint8_t  ch          = frame.data[6];
+            const uint16_t validity_ms = ByteOrder_ReadLE16(frame.data + 8U);
+            const int32_t  pos_urad    = static_cast<int32_t>(ByteOrder_ReadLE32(frame.data + 12U));
+            if (!session_.isActiveFor(session_id))
             {
                 return;
             }
             sdk::motion::JointCommand jc{};
             jc.mode          = sdk::motion::JointMode::Position;
-            jc.position_urad = msg.payload.setpoint.position_urad;
-            jc.deadline_ms   = (msg.payload.setpoint.validity_ms == 0U)
-                                   ? 0U
-                                   : (now_ms + static_cast<uint32_t>(msg.payload.setpoint.validity_ms));
+            jc.position_urad = pos_urad;
+            jc.deadline_ms   = (validity_ms == 0U) ? 0U : (now_ms + static_cast<uint32_t>(validity_ms));
 
-            if (msg.payload.setpoint.motor_channel == 0U)
+            if (ch == 0U)
             {
-                (void)axis0_.target(jc, msg.sequence, now_ms);
-                last_seq_axis0_ = msg.sequence;
+                (void)axis0_.target(jc, seq, now_ms);
+                last_seq_axis0_ = seq;
             }
-            else if (msg.payload.setpoint.motor_channel == 1U)
+            else if (ch == 1U)
             {
-                (void)axis1_.target(jc, msg.sequence, now_ms);
-                last_seq_axis1_ = msg.sequence;
+                (void)axis1_.target(jc, seq, now_ms);
+                last_seq_axis1_ = seq;
             }
         }
     }
@@ -563,53 +547,29 @@ private:
         return cc;
     }
 
-    void enqueueTx(const fp_message_t& msg) noexcept
-    {
-        fp_frame_t wire{};
-        if (fp_encode(&msg, &wire) == FP_OK)
-        {
-            (void)tx_pending_.push(fpToCommFrame(wire));
-        }
-    }
-
     void enqueueMotorFeedback(uint8_t                        ch,
                               const sdk::motion::JointState& st,
                               uint16_t                       applied_seq,
                               uint32_t                       now_ms) noexcept
     {
-        fp_message_t msg{};
-        msg.type                                     = FP_MOTOR_FEEDBACK;
-        msg.id                                       = {2U, 1U, kBoardNodeId, FP_NODE_HOST, 2U};
-        msg.sequence                                 = ++tx_seq_;
-        msg.session_id                               = session_.boundId();
-        msg.payload.motor_feedback.motor_channel     = ch;
-        msg.payload.motor_feedback.state             = FP_STATE_ENABLED;
-        msg.payload.motor_feedback.valid_bits        = 0x7FU;
-        msg.payload.motor_feedback.sample_time_us    = now_ms * 1000U;
-        msg.payload.motor_feedback.position_urad     = st.angle_urad;
-        msg.payload.motor_feedback.velocity_urad_s   = st.velocity_urad_s;
-        msg.payload.motor_feedback.current_mA        = st.motor.current_ma;
-        msg.payload.motor_feedback.torque_uNm        = st.torque_unm;
-        msg.payload.motor_feedback.temperature_cdegC = st.motor.temperature_cdeg;
-        msg.payload.motor_feedback.last_applied_sequence = applied_seq;
-        enqueueTx(msg);
+        plat::comm::Frame f = makeDemoFrame(kDemoIdMotorFb, 16U);
+        f.data[0]           = ch;
+        ByteOrder_WriteLE16(f.data + 2U, applied_seq);
+        ByteOrder_WriteLE32(f.data + 4U, static_cast<uint32_t>(st.angle_urad));
+        ByteOrder_WriteLE32(f.data + 8U, static_cast<uint32_t>(st.velocity_urad_s));
+        ByteOrder_WriteLE32(f.data + 12U, now_ms);
+        (void)tx_pending_.push(f);
     }
 
     void enqueueStrainSample(uint8_t ch, const sdk::strain::StrainReading& r, uint32_t now_ms) noexcept
     {
-        fp_message_t msg{};
-        msg.type                                  = FP_STRAIN_SAMPLE;
-        msg.id                                    = {4U, 3U, kBoardNodeId, FP_NODE_HOST, 2U};
-        msg.sequence                              = ++tx_seq_;
-        msg.session_id                            = session_.boundId();
-        msg.payload.strain_sample.channel              = ch;
-        msg.payload.strain_sample.valid_bits           = 0x0FU;
-        msg.payload.strain_sample.calibration_revision = 1U;
-        msg.payload.strain_sample.sample_time_us       = now_ms * 1000U;
-        msg.payload.strain_sample.raw_adc_count   = static_cast<int32_t>(r.raw_lsb);
-        msg.payload.strain_sample.strain_nstrain  = static_cast<int32_t>(r.net_lsb);
-        msg.payload.strain_sample.calibrated_value = static_cast<int32_t>(r.filtered_lsb);
-        enqueueTx(msg);
+        plat::comm::Frame f = makeDemoFrame(kDemoIdStrainFb, 16U);
+        f.data[0]           = ch;
+        ByteOrder_WriteLE16(f.data + 2U, r.raw_lsb);
+        ByteOrder_WriteLE32(f.data + 4U, static_cast<uint32_t>(static_cast<int32_t>(r.net_lsb)));
+        ByteOrder_WriteLE32(f.data + 8U, static_cast<uint32_t>(r.filtered_lsb));
+        ByteOrder_WriteLE32(f.data + 12U, now_ms);
+        (void)tx_pending_.push(f);
     }
 
     static constexpr plat::comm::CanTxPolicy kTxPolicies[1] = {
@@ -639,7 +599,6 @@ private:
 
     plat::sync::SeqLock<BoardTelemetry>               telemetry_lock_{};
     plat::container::StaticRingQueue<plat::comm::Frame, 8U> tx_pending_{};
-    uint16_t                                          tx_seq_{0U};
     uint16_t                                          last_seq_axis0_{0U};
     uint16_t                                          last_seq_axis1_{0U};
     bool                                              pending_telemetry_burst_{false};
@@ -738,42 +697,32 @@ void stepSimMotorPlant(SimUartMotorHw&              hw,
     injectGaiaInfo1(hw, bus, now_ms);
 }
 
-bool sendHostCanMessage(SimCanHw& can_hw, const fp_message_t& msg) noexcept
+bool sendHostCanFrame(SimCanHw& can_hw, const plat::comm::Frame& frame) noexcept
 {
-    fp_frame_t wire{};
-    if (fp_encode(&msg, &wire) != FP_OK)
-    {
-        return false;
-    }
     CanBusFrame_t cf{};
-    cf.id  = wire.id;
-    cf.dlc = wire.dlc;
-    cf.len = wire.len;
-    cf.ext = wire.ext;
-    cf.fdf = wire.fdf;
-    cf.brs = wire.brs;
-    std::memcpy(cf.data, wire.data, wire.len);
+    cf.id  = frame.id;
+    cf.dlc = plat::comm::CanFdTransport::lenToDlc(frame.len);
+    cf.len = frame.len;
+    cf.ext = 1U;
+    cf.fdf = 1U;
+    cf.brs = 1U;
+    std::memcpy(cf.data, frame.data, frame.len);
     return can_hw.rx_q.push(cf);
 }
 
-bool popHostCanMessage(SimCanHw& can_hw, fp_message_t& out_msg) noexcept
+bool popHostCanFrame(SimCanHw& can_hw, plat::comm::Frame& out_frame) noexcept
 {
     CanBusFrame_t cf{};
     if (!can_hw.tx_q.pop(cf))
     {
         return false;
     }
-    fp_frame_t wire{};
-    wire.id  = cf.id;
-    wire.dlc = cf.dlc;
-    wire.len = cf.len;
-    wire.ext = cf.ext;
-    wire.fdf = cf.fdf;
-    wire.brs = cf.brs;
-    std::memcpy(wire.data, cf.data, cf.len);
-
-    fp_rx_info_t info{};
-    return fp_decode(&wire, FP_NODE_HOST, &out_msg, &info) == FP_OK;
+    out_frame       = plat::comm::Frame{};
+    out_frame.id    = cf.id;
+    out_frame.len   = cf.len;
+    out_frame.flags = plat::comm::CanFrameFlag::FdExtBrs;
+    std::memcpy(out_frame.data, cf.data, cf.len);
+    return true;
 }
 
 #define CHECK_OR_FAIL(cond, msg)                                                           \
@@ -815,23 +764,20 @@ int main()
         }
     };
 
-    /* 2. 上位机发起会话握手（CAN-FD -> CommHub -> SessionLease -> 回发 FP_SESSION_RESP） */
-    fp_message_t open_req{};
-    open_req.type                      = FP_SESSION_OPEN;
-    open_req.id                        = {3U, 2U, FP_NODE_HOST, kBoardNodeId, 4U};
-    open_req.sequence                  = 1U;
-    open_req.session_id                = kSessionId;
-    open_req.payload.session_open      = {kBootCounter, kSessionNonce};
-    CHECK_OR_FAIL(sendHostCanMessage(can_hw, open_req), "inject FP_SESSION_OPEN failed");
+    /* 2. 上位机发起会话握手（CAN-FD -> CommHub -> SessionLease -> 回发 SessionResp） */
+    plat::comm::Frame open_req = makeDemoFrame(kDemoIdSessionOpen, 12U);
+    ByteOrder_WriteLE32(open_req.data + 0U, kSessionId);
+    ByteOrder_WriteLE32(open_req.data + 4U, kSessionNonce);
+    CHECK_OR_FAIL(sendHostCanFrame(can_hw, open_req), "inject session open failed");
 
     pumpBoard(4U, motor0_hw.sim_angle_q7);
     CHECK_OR_FAIL(board.session().canStream(), "session lease should be active");
 
-    fp_message_t open_resp{};
-    CHECK_OR_FAIL(popHostCanMessage(can_hw, open_resp), "missing FP_SESSION_RESP");
-    CHECK_OR_FAIL((open_resp.type == FP_SESSION_RESP) && (open_resp.payload.session_resp.result == FP_RESULT_OK) &&
-                      (open_resp.payload.session_resp.nonce == kSessionNonce),
-                  "unexpected FP_SESSION_RESP payload");
+    plat::comm::Frame open_resp{};
+    CHECK_OR_FAIL(popHostCanFrame(can_hw, open_resp), "missing session resp");
+    CHECK_OR_FAIL((open_resp.id == kDemoIdSessionResp) && (open_resp.data[8] == 0U) &&
+                      (ByteOrder_ReadLE32(open_resp.data + 4U) == kSessionNonce),
+                  "unexpected session resp payload");
 
     /* 3. 双轴使能握手：走完 GaiaMotorDriver 使能协商进入 ControlState::Enabled */
     CHECK_OR_FAIL(board.axis0().enable() == sdk::motor::SendResult::Queued, "axis0 enable failed");
@@ -853,22 +799,18 @@ int main()
     CHECK_OR_FAIL(!board.axis1().lastControllerOutput().open_loop, "axis1 should enter closed-loop after calibration");
 
     /* 5. 上位机通过 CAN-FD 下发双轴位置指令：轴 0 = +15 deg，轴 1 = -10 deg */
-    fp_message_t sp0{};
-    sp0.type             = FP_SETPOINT;
-    sp0.id               = {2U, 1U, FP_NODE_HOST, kBoardNodeId, 1U};
-    sp0.sequence         = 10U;
-    sp0.session_id       = kSessionId;
-    sp0.payload.setpoint = {0U, FP_MODE_POSITION, 500U, sdk::motion::degToUrad(15.0f), 0, 0, 1000U, 500000U};
+    auto makeSetpoint = [](uint8_t ch, uint16_t seq, float deg) {
+        plat::comm::Frame f = makeDemoFrame(kDemoIdSetpoint, 16U);
+        ByteOrder_WriteLE32(f.data + 0U, kSessionId);
+        ByteOrder_WriteLE16(f.data + 4U, seq);
+        f.data[6] = ch;
+        ByteOrder_WriteLE16(f.data + 8U, 500U);
+        ByteOrder_WriteLE32(f.data + 12U, static_cast<uint32_t>(sdk::motion::degToUrad(deg)));
+        return f;
+    };
 
-    fp_message_t sp1{};
-    sp1.type             = FP_SETPOINT;
-    sp1.id               = {2U, 1U, FP_NODE_HOST, kBoardNodeId, 1U};
-    sp1.sequence         = 11U;
-    sp1.session_id       = kSessionId;
-    sp1.payload.setpoint = {1U, FP_MODE_POSITION, 500U, sdk::motion::degToUrad(-10.0f), 0, 0, 1000U, 500000U};
-
-    CHECK_OR_FAIL(sendHostCanMessage(can_hw, sp0), "inject axis0 setpoint failed");
-    CHECK_OR_FAIL(sendHostCanMessage(can_hw, sp1), "inject axis1 setpoint failed");
+    CHECK_OR_FAIL(sendHostCanFrame(can_hw, makeSetpoint(0U, 10U, 15.0f)), "inject axis0 setpoint failed");
+    CHECK_OR_FAIL(sendHostCanFrame(can_hw, makeSetpoint(1U, 11U, -10.0f)), "inject axis1 setpoint failed");
 
     /* 模拟外力作用在应变片通道 0 上，触发卡尔曼滤波收敛 */
     strain_hw.external_load_lsb[0] = 300;
@@ -888,26 +830,27 @@ int main()
     int32_t fb1_urad   = 0;
     int32_t strain_net = 0;
 
-    fp_message_t rx{};
-    while (popHostCanMessage(can_hw, rx))
+    plat::comm::Frame rx{};
+    while (popHostCanFrame(can_hw, rx))
     {
-        if (rx.type == FP_MOTOR_FEEDBACK)
+        if (rx.id == kDemoIdMotorFb)
         {
-            if (rx.payload.motor_feedback.motor_channel == 0U)
+            const int32_t pos = static_cast<int32_t>(ByteOrder_ReadLE32(rx.data + 4U));
+            if (rx.data[0] == 0U)
             {
                 got_fb0  = true;
-                fb0_urad = rx.payload.motor_feedback.position_urad;
+                fb0_urad = pos;
             }
-            else if (rx.payload.motor_feedback.motor_channel == 1U)
+            else if (rx.data[0] == 1U)
             {
                 got_fb1  = true;
-                fb1_urad = rx.payload.motor_feedback.position_urad;
+                fb1_urad = pos;
             }
         }
-        else if (rx.type == FP_STRAIN_SAMPLE)
+        else if (rx.id == kDemoIdStrainFb)
         {
             got_strain = true;
-            strain_net = rx.payload.strain_sample.strain_nstrain;
+            strain_net = static_cast<int32_t>(ByteOrder_ReadLE32(rx.data + 4U));
         }
     }
 

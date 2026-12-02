@@ -100,6 +100,7 @@ target_include_directories(plat_comm
 target_link_libraries(plat_comm
     PUBLIC
         plat::can_bus
+        plat::base
     PRIVATE
         sdk_internal_warnings
 )

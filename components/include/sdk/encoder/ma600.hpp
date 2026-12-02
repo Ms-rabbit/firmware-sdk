@@ -21,11 +21,14 @@ namespace sdk::encoder {
 namespace ma600_reg {
 inline constexpr uint8_t kZeroLow        = 0x00U;
 inline constexpr uint8_t kZeroHigh       = 0x01U;
+inline constexpr uint8_t kBct            = 0x02U;
+inline constexpr uint8_t kEt             = 0x03U;
 inline constexpr uint8_t kErrorFlags     = 0x1AU;
 inline constexpr uint8_t kCtrlDiag       = 0x1CU;
 inline constexpr uint8_t kRegmapId       = 0x1EU;
 inline constexpr uint8_t kPid            = 0x1FU;
 
+inline constexpr uint8_t kErrorFlagsMask = 0x87U;
 inline constexpr uint8_t kCtrl28FtmMask  = 0x07U;
 inline constexpr uint8_t kCtrl28Ftm90Deg = 0x03U;
 inline constexpr uint8_t kPidMask        = 0x3FU;
@@ -78,6 +81,10 @@ public:
 
     /* 3. 自检、零偏与内存快照查询 */
     bool     executeSelfTest() noexcept;
+    bool     retrySelfTest() noexcept;
+    void     invalidateSelfTest() noexcept;
+    bool     isSelfTestDone() const noexcept { return self_test_done_; }
+    bool     isSelfTestPassed() const noexcept { return self_test_pass_; }
     void     setOffset(uint16_t offset_lsb) noexcept { offset_angle_lsb_ = offset_lsb; }
     uint16_t getOffset() const noexcept { return offset_angle_lsb_; }
     uint16_t getAngleRaw() const noexcept;
@@ -85,10 +92,14 @@ public:
     float    getAngleDeg() const noexcept;
     uint8_t  errorCount() const noexcept { return error_count_; }
     bool     isInitializedAngle() const noexcept { return is_initialized_angle_; }
+    uint16_t lastRawWord() const noexcept { return last_raw_word_; }
+    bool     lastTransferOk() const noexcept { return last_transfer_ok_; }
 
-    /* 4. 通用寄存器访问逃生口（全部自动受 BusGuard 保护） */
+    /* 4. 通用寄存器访问与非阻塞 NVM Block 0 烧录原语（全部自动受 BusGuard 保护） */
     bool readReg(uint8_t reg, uint8_t& out_val) noexcept;
     bool writeReg(uint8_t reg, uint8_t value) noexcept;
+    bool startStoreBlock0() noexcept;
+    bool finishStoreBlock0(uint8_t& out_error_flags) noexcept;
 
 private:
     class BusGuard final {
@@ -134,6 +145,7 @@ private:
     uint16_t offset_angle_lsb_{0U};
     uint16_t dma_tx_word_{0U};
     uint16_t dma_rx_word_{0U};
+    uint16_t last_raw_word_{0U};
     uint32_t boot_ms_{0U};
     uint32_t last_sample_ms_{0U};
     uint8_t  bus_lock_depth_{0U};
@@ -144,6 +156,7 @@ private:
     bool     boot_ms_set_{false};
     bool     self_test_done_{false};
     bool     self_test_pass_{false};
+    bool     last_transfer_ok_{false};
 };
 
 } // namespace sdk::encoder

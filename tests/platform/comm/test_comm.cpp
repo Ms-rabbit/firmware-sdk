@@ -8,6 +8,7 @@
 #include "plat/comm/can_fd_transport.hpp"
 #include "plat/comm/comm_hub.hpp"
 #include "plat/comm/session_lease.hpp"
+#include "plat/comm/telemetry_schedulers.hpp"
 
 #include <deque>
 #include <vector>
@@ -210,4 +211,101 @@ TEST(SessionLeaseTest, BindMaintenanceStreamAndDeactivateLifecycle)
     lease.close();
     EXPECT_FALSE(lease.isBound());
     EXPECT_EQ(lease.boundId(), 0U);
+}
+
+TEST(TelemetrySchedulersTest, PhasedGridUniformAndMultiRateStagger)
+{
+    plat::comm::PhasedGrid<4U> grid{};
+    grid.reset();
+
+    uint8_t  ch  = 0xFFU;
+    uint16_t seq = 0xFFFFU;
+
+    /* 100 Hz (10000 us) 分 4 通道均分错相：0 / 2500 / 5000 / 7500 us */
+    ASSERT_TRUE(grid.nextUniform(1U, 1U, 1000U, 0U, 100U, 4U, ch, seq));
+    EXPECT_EQ(ch, 0U);
+    EXPECT_EQ(seq, 0U);
+    EXPECT_FALSE(grid.nextUniform(1U, 1U, 3499U, 0U, 100U, 4U, ch, seq));
+
+    ASSERT_TRUE(grid.nextUniform(1U, 1U, 3500U, 0U, 100U, 4U, ch, seq));
+    EXPECT_EQ(ch, 1U);
+    EXPECT_EQ(seq, 0U);
+
+    ASSERT_TRUE(grid.nextUniform(1U, 1U, 6000U, 0U, 100U, 4U, ch, seq));
+    EXPECT_EQ(ch, 2U);
+    EXPECT_EQ(seq, 0U);
+
+    ASSERT_TRUE(grid.nextUniform(1U, 1U, 8500U, 0U, 100U, 4U, ch, seq));
+    EXPECT_EQ(ch, 3U);
+    EXPECT_EQ(seq, 0U);
+
+    ASSERT_TRUE(grid.nextUniform(1U, 1U, 11000U, 0U, 100U, 4U, ch, seq));
+    EXPECT_EQ(ch, 0U);
+    EXPECT_EQ(seq, 1U);
+
+    /* 同 session 改代次保留序号但重排相位 (phase_us=500 -> 20500 才到点)；换 session 清零序号 */
+    EXPECT_FALSE(grid.nextUniform(1U, 2U, 20000U, 500U, 100U, 4U, ch, seq));
+    ASSERT_TRUE(grid.nextUniform(1U, 2U, 20500U, 500U, 100U, 4U, ch, seq));
+    EXPECT_EQ(ch, 0U);
+    EXPECT_EQ(seq, 2U);
+    ASSERT_TRUE(grid.nextUniform(2U, 3U, 30000U, 0U, 100U, 4U, ch, seq));
+    EXPECT_EQ(ch, 0U);
+    EXPECT_EQ(seq, 0U);
+
+    /* 多速率共相位轮询 */
+    plat::comm::PhasedGrid<2U> mr{};
+    const uint16_t             rates[2] = {50U, 100U};
+    ASSERT_TRUE(mr.nextMultiRate(1U, 1U, 0U, 0U, rates, 2U, ch, seq));
+    EXPECT_EQ(ch, 0U);
+    ASSERT_TRUE(mr.nextMultiRate(1U, 1U, 0U, 0U, rates, 2U, ch, seq));
+    EXPECT_EQ(ch, 1U);
+    ASSERT_TRUE(mr.nextMultiRate(1U, 1U, 10000U, 0U, rates, 2U, ch, seq));
+    EXPECT_EQ(ch, 1U);
+    EXPECT_EQ(seq, 1U);
+    EXPECT_FALSE(mr.nextMultiRate(1U, 1U, 19999U, 0U, rates, 2U, ch, seq));
+    ASSERT_TRUE(mr.nextMultiRate(1U, 1U, 20000U, 0U, rates, 2U, ch, seq));
+    EXPECT_EQ(ch, 0U);
+    EXPECT_EQ(seq, 1U);
+}
+
+TEST(TelemetrySchedulersTest, FaultEdgeAndHeartbeatScheduling)
+{
+    plat::comm::FaultEdgeTracker edge{};
+    edge.reset();
+
+    uint16_t seq = 0xFFFFU;
+    /* 正常状态无故障变化不触发 */
+    EXPECT_FALSE(edge.shouldEmit(10U, 0U, 1U, false, seq));
+
+    /* 新故障边沿触发，未 commit 不推进状态，commit 后限频冷却 50ms */
+    ASSERT_TRUE(edge.shouldEmit(10U, 0x04U, 5U, true, seq));
+    EXPECT_EQ(seq, 0U);
+    edge.commit(10U, 50U, 0x04U, 5U);
+
+    EXPECT_FALSE(edge.shouldEmit(20U, 0x04U, 5U, true, seq)); /* 相同状态不重复触发 */
+    EXPECT_FALSE(edge.shouldEmit(40U, 0x08U, 5U, true, seq)); /* 冷却期内被限频 */
+
+    ASSERT_TRUE(edge.shouldEmit(60U, 0x08U, 5U, true, seq));
+    EXPECT_EQ(seq, 1U);
+    edge.commit(60U, 50U, 0x08U, 5U);
+
+    /* 恢复到无故障且非停机/故障态时静默同步基线不发事件 */
+    EXPECT_FALSE(edge.shouldEmit(120U, 0U, 1U, false, seq));
+    /* 再次故障时立刻触发且序号继续递增 */
+    ASSERT_TRUE(edge.shouldEmit(120U, 0x01U, 5U, true, seq));
+    EXPECT_EQ(seq, 2U);
+
+    plat::comm::HeartbeatScheduler hb{};
+    hb.reset();
+    ASSERT_TRUE(hb.isDue(0U, seq));
+    EXPECT_EQ(seq, 0U);
+    hb.commit(0U, 200U);
+
+    EXPECT_FALSE(hb.isDue(199U, seq));
+    ASSERT_TRUE(hb.isDue(200U, seq));
+    EXPECT_EQ(seq, 1U);
+    hb.commit(200U, 200U);
+    EXPECT_FALSE(hb.isDue(399U, seq));
+    ASSERT_TRUE(hb.isDue(400U, seq));
+    EXPECT_EQ(seq, 2U);
 }

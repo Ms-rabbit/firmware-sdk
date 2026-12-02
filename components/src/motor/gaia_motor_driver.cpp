@@ -90,8 +90,24 @@ SendResult GaiaMotorDriver::stop() noexcept
         return SendResult::NotReady;
     }
     const SendResult r = link_.sendStop();
-    handshake_.forceStop();
+    handshake_.forceStop(now_ms_, r == SendResult::Queued);
     return r;
+}
+
+void GaiaMotorDriver::requestBootStop() noexcept
+{
+    if (initialized_)
+    {
+        handshake_.requestBootStop(now_ms_);
+    }
+}
+
+void GaiaMotorDriver::fault() noexcept
+{
+    if (initialized_)
+    {
+        handshake_.forceFault(now_ms_);
+    }
 }
 
 SendResult GaiaMotorDriver::clearFault() noexcept
@@ -100,12 +116,12 @@ SendResult GaiaMotorDriver::clearFault() noexcept
     {
         return SendResult::NotReady;
     }
-    if (handshake_.isBusy())
+    if (handshake_.isBusy() || handshake_.hasTouchedLimits() || handshake_.isRestoreFailed())
     {
         return SendResult::Busy;
     }
     link_.clearBlock();
-    handshake_.reset();
+    handshake_.clearFault();
     return SendResult::Queued;
 }
 

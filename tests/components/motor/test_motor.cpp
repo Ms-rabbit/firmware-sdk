@@ -253,3 +253,59 @@ TEST(GaiaMotorDriverTest, EndToEndOptionalLimitsDirectEnableAndRollback)
     drv.poll(now_ms + 150U);
     EXPECT_FALSE(drv.isOnline());
 }
+
+TEST(GaiaMotorDriverTest, BootStopGuardAndConfigurablePositionSpeed)
+{
+    test::FakeUartHw       uart_hw{};
+    UartBus_t              uart_bus{};
+    const UartBus_Config_t uart_cfg{&test::FakeUartHw::kOps, &uart_hw, 500000U, true};
+    ASSERT_EQ(UartBus_Init(&uart_bus, &uart_cfg), UART_BUS_OK);
+    ASSERT_EQ(UartBus_Start(&uart_bus), UART_BUS_OK);
+
+    GapTimerFake                gap_timer{};
+    sdk::motor::GaiaMotorDriver drv{uart_bus, &GapTimerFake::start, &gap_timer, 1U};
+    ASSERT_EQ(drv.init(), sdk::motor::InitResult::Success);
+    drv.setWatchdogMs(500U);
+    drv.setPositionSpeedRpm(1500.0f);
+    EXPECT_FLOAT_EQ(drv.positionSpeedRpm(), 1500.0f);
+
+    /* 1. 上电防残留 STOP 守卫：裸板无反馈时保持 Standby 而不报障，同时拒绝 Enable */
+    drv.poll(10U);
+    drv.requestBootStop();
+    EXPECT_TRUE(drv.isBootStopPending());
+    EXPECT_FALSE(drv.isDisabledConfirmed());
+    EXPECT_EQ(drv.enable(), sdk::motor::SendResult::Blocked);
+
+    /* 模拟无电机 100ms 轮询：绝不触发 Fault */
+    for (uint32_t t = 12U; t <= 100U; t += 10U)
+    {
+        drv.poll(t);
+        if (!UartBus_IsTxIdle(&uart_bus))
+        {
+            UartBus_OnTxComplete_ISR(&uart_bus);
+            if (gap_timer.armed)
+            {
+                gap_timer.armed = false;
+                drv.handleDelayTimerElapsed();
+            }
+        }
+        EXPECT_EQ(drv.controlState(), sdk::motor::ControlState::Standby);
+    }
+    EXPECT_TRUE(drv.isBootStopPending());
+
+    /* 2. 收到 STOP 发出后的新鲜 Info1 (FSM=0) -> 解除 boot_stop_pending 且 disabled_confirmed=true */
+    uint8_t idle_info1[8] = {0U, 0U, 103U, 75U, 0x00U, 0x00U, 0x00U, 0x0CU};
+    feedRxFrame(uart_hw, uart_bus, 1U, idle_info1, 105U);
+    drv.poll(106U);
+    EXPECT_FALSE(drv.isBootStopPending());
+    EXPECT_TRUE(drv.isDisabledConfirmed());
+    EXPECT_EQ(drv.controlState(), sdk::motor::ControlState::Standby);
+
+    /* 3. 可配位置模式参考转速正确编码到位置帧字节 [10..11] */
+    uint8_t frame[20]{};
+    sdk::motor::Command pos_cmd{};
+    pos_cmd.mode          = sdk::motor::ControlMode::Position;
+    pos_cmd.position_urad = 0;
+    ASSERT_EQ(sdk::motor::detail::gaia_protocol::packCommandFrame(1U, pos_cmd, frame, 1500.0f), 20U);
+    EXPECT_EQ(ByteOrder_ReadLE16S(frame + 10U), sdk::motor::detail::gaia_protocol::rpmToQ15(1500.0f));
+}

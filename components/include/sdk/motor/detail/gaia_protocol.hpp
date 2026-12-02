@@ -94,8 +94,14 @@ struct ParseOutput {
 };
 
 uint16_t    calculateCrc(const uint8_t* data, std::size_t len) noexcept;
-std::size_t packCommandFrame(uint8_t dev_id, const Command& cmd, uint8_t* frame) noexcept;
-std::size_t packPositionFrame(uint8_t dev_id, float deg, uint8_t* frame) noexcept;
+std::size_t packCommandFrame(uint8_t        dev_id,
+                             const Command& cmd,
+                             uint8_t*       frame,
+                             float          position_speed_rpm = kDefaultPosSpeedRpm) noexcept;
+std::size_t packPositionFrame(uint8_t  dev_id,
+                              float    deg,
+                              uint8_t* frame,
+                              float    speed_rpm = kDefaultPosSpeedRpm) noexcept;
 std::size_t packVelocityFrame(uint8_t dev_id, float rpm, uint8_t* frame) noexcept;
 std::size_t packControlFrame(uint8_t  dev_id,
                              uint8_t  cmd,

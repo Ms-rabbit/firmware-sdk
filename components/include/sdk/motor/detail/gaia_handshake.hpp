@@ -20,6 +20,7 @@ struct GaiaEnableConfig {
     ControlMode mode{ControlMode::Position}; /*!< 目标闭环控制模式 */
     uint16_t    current_limit_q15{0U};       /*!< 可选安全电流上限 (Q15, 0=不改写) */
     uint16_t    speed_limit_q15{0U};         /*!< 可选安全速度上限 (Q15, 0=不改写) */
+    uint32_t    timeout_ms{6000U};           /*!< 使能握手总超时 (ms, 0=采用默认 6000ms) */
 };
 
 namespace detail {
@@ -29,15 +30,23 @@ public:
     GaiaHandshake(GaiaLink& link, GaiaDevice& dev) noexcept;
 
     void       reset() noexcept;
-    void       forceStop() noexcept;
+    void       clearFault() noexcept;
+    void       requestBootStop(uint32_t now_ms) noexcept;
+    void       forceStop(uint32_t now_ms, bool stop_submitted) noexcept;
+    void       forceFault(uint32_t now_ms) noexcept;
     SendResult startEnable(uint32_t now_ms, const GaiaEnableConfig& cfg) noexcept;
     SendResult startDisable(uint32_t now_ms) noexcept;
     void       tick(uint32_t now_ms) noexcept;
 
-    bool         isBusy() const noexcept     { return step_ != Step::Idle; }
-    bool         isEnabled() const noexcept  { return control_state_ == ControlState::Enabled; }
-    ControlMode  activeMode() const noexcept { return active_mode_; }
-    ControlState state() const noexcept      { return control_state_; }
+    bool         isBusy() const noexcept              { return step_ != Step::Idle; }
+    bool         isEnabled() const noexcept           { return control_state_ == ControlState::Enabled; }
+    bool         isBootStopPending() const noexcept   { return boot_stop_pending_; }
+    bool         isDisabledConfirmed() const noexcept { return disabled_confirmed_; }
+    bool         hasTouchedLimits() const noexcept    { return touched_ != 0U; }
+    bool         isRestoreFailed() const noexcept     { return restore_failed_; }
+    bool         isDisableWaiting() const noexcept    { return step_ == Step::Disabling; }
+    ControlMode  activeMode() const noexcept          { return active_mode_; }
+    ControlState state() const noexcept               { return control_state_; }
 
 private:
     enum class Step : uint8_t { Idle = 0U, Enabling, Disabling };
@@ -50,9 +59,11 @@ private:
         RestoreSpeed, RestoreQuery6, RestoreCheck6,
     };
 
+    bool hasFreshIdleAfterStop() const noexcept;
     void advanceEnable(uint32_t now_ms) noexcept;
     void advanceDisable(uint32_t now_ms) noexcept;
-    void fail() noexcept;
+    void advanceStoppedRollback(uint32_t now_ms) noexcept;
+    void fail(uint32_t now_ms) noexcept;
 
     GaiaLink&   link_;
     GaiaDevice& dev_;
@@ -60,9 +71,11 @@ private:
     Step         step_{Step::Idle};
     Phase        phase_{Phase::None};
     ControlState control_state_{ControlState::Standby};
+    ControlState disable_target_state_{ControlState::Standby};
     ControlMode  active_mode_{ControlMode::Position};
     uint32_t     generation_{0U};
     uint32_t     reply_count_{0U};
+    uint32_t     command_time_{0U};
     uint32_t     deadline_{0U};
     uint32_t     phase_deadline_{0U};
     uint16_t     original_current_q15_{0U};
@@ -72,6 +85,9 @@ private:
     uint8_t      touched_{0U};
     uint8_t      unhealthy_count_{0U};
     bool         stop_submitted_{false};
+    bool         boot_stop_pending_{false};
+    bool         disabled_confirmed_{false};
+    bool         restore_failed_{false};
 };
 
 } // namespace detail

@@ -53,10 +53,20 @@ public:
     SendResult writeRegister(uint8_t index, uint16_t value) noexcept;
     bool       getLastRead(uint8_t& index, uint32_t& value) const noexcept;
 
-    /* 3. 运行策略配置 */
+    /* 3. 运行策略配置与安全门禁查询 */
     void                    setEnableConfig(const GaiaEnableConfig& cfg) noexcept { cfg_ = cfg; }
     const GaiaEnableConfig& enableConfig() const noexcept                         { return cfg_; }
     void                    setWatchdogMs(uint32_t timeout_ms) noexcept           { watchdog_ms_ = timeout_ms; }
+    void                    setPositionSpeedRpm(float rpm) noexcept               { link_.setPositionSpeedRpm(rpm); }
+    float                   positionSpeedRpm() const noexcept                     { return link_.positionSpeedRpm(); }
+
+    void requestBootStop() noexcept;
+    void fault() noexcept;
+    bool isBootStopPending() const noexcept   { return handshake_.isBootStopPending(); }
+    bool isDisabledConfirmed() const noexcept { return handshake_.isDisabledConfirmed(); }
+    bool hasTouchedLimits() const noexcept    { return handshake_.hasTouchedLimits(); }
+    bool isRestoreFailed() const noexcept     { return handshake_.isRestoreFailed(); }
+    bool isDisableWaiting() const noexcept    { return handshake_.isDisableWaiting(); }
 
     /* 4. 板级定时器回调入口与只读诊断 */
     void                    handleDelayTimerElapsed() noexcept;

@@ -1,6 +1,6 @@
 /*!
     \file       gaia_handshake.cpp
-    \brief      Gaia 使能/失能安全协商与可选限幅回滚实现（零台架硬编码）
+    \brief      Gaia 使能/失能安全协商、上电防残留 STOP 守卫与可选限幅回滚实现（零台架硬编码）
 */
 #include "sdk/motor/detail/gaia_handshake.hpp"
 #include "plat/base/time_wrap.hpp"
@@ -40,7 +40,9 @@ void GaiaHandshake::reset() noexcept
     step_                 = Step::Idle;
     phase_                = Phase::None;
     control_state_        = ControlState::Standby;
+    disable_target_state_ = ControlState::Standby;
     reply_count_          = 0U;
+    command_time_         = 0U;
     deadline_             = 0U;
     phase_deadline_       = 0U;
     original_current_q15_ = 0U;
@@ -48,21 +50,72 @@ void GaiaHandshake::reset() noexcept
     touched_              = 0U;
     unhealthy_count_      = 0U;
     stop_submitted_       = false;
+    boot_stop_pending_    = false;
+    disabled_confirmed_   = false;
+    restore_failed_       = false;
 }
 
-void GaiaHandshake::forceStop() noexcept
+void GaiaHandshake::clearFault() noexcept
 {
-    step_            = Step::Idle;
-    phase_           = Phase::None;
-    unhealthy_count_ = 0U;
-    stop_submitted_  = false;
-    control_state_   = ControlState::Stop;
+    step_                 = Step::Idle;
+    phase_                = Phase::None;
+    control_state_        = ControlState::Standby;
+    disable_target_state_ = ControlState::Standby;
+    unhealthy_count_      = 0U;
+    stop_submitted_       = false;
+    boot_stop_pending_    = false;
+    if (touched_ == 0U)
+    {
+        restore_failed_ = false;
+    }
+}
+
+void GaiaHandshake::requestBootStop(uint32_t now_ms) noexcept
+{
+    boot_stop_pending_  = true;
+    disabled_confirmed_ = false;
+    command_time_       = now_ms;
+    stop_submitted_     = (link_.sendStop() == SendResult::Queued);
+}
+
+void GaiaHandshake::forceStop(uint32_t now_ms, bool stop_submitted) noexcept
+{
+    step_                 = Step::Idle;
+    phase_                = Phase::None;
+    control_state_        = ControlState::Stop;
+    disable_target_state_ = ControlState::Stop;
+    unhealthy_count_      = 0U;
+    boot_stop_pending_    = false;
+    disabled_confirmed_   = false;
+    command_time_         = now_ms;
+    phase_deadline_       = now_ms + kPhaseTimeoutMs;
+    stop_submitted_       = stop_submitted;
+}
+
+void GaiaHandshake::forceFault(uint32_t now_ms) noexcept
+{
+    fail(now_ms);
+}
+
+bool GaiaHandshake::hasFreshIdleAfterStop() const noexcept
+{
+    const MotorState& st = dev_.state();
+    return (dev_.info().info1_count > 0U) &&
+           st.online &&
+           ((st.error_code & kDrvErrorMask) == 0U) &&
+           (dev_.moduleFsm() == kDrvFsmIdle) &&
+           link_.stopDelivered() &&
+           (static_cast<int32_t>(link_.stopWireMs() - command_time_) >= 0) &&
+           (static_cast<int32_t>(dev_.info().info1_ms - link_.stopWireMs()) > 0);
 }
 
 SendResult GaiaHandshake::startEnable(uint32_t now_ms, const GaiaEnableConfig& cfg) noexcept
 {
-    if ((control_state_ == ControlState::Stop) ||
+    if (boot_stop_pending_ ||
+        (control_state_ == ControlState::Stop) ||
         (control_state_ == ControlState::Fault) ||
+        (touched_ != 0U) ||
+        restore_failed_ ||
         link_.isBlocked())
     {
         return SendResult::Blocked;
@@ -88,9 +141,12 @@ SendResult GaiaHandshake::startEnable(uint32_t now_ms, const GaiaEnableConfig& c
         ++generation_;
     }
 
-    active_mode_       = cfg.mode;
-    current_limit_q15_ = cfg.current_limit_q15;
-    speed_limit_q15_   = cfg.speed_limit_q15;
+    active_mode_        = cfg.mode;
+    current_limit_q15_  = cfg.current_limit_q15;
+    speed_limit_q15_    = cfg.speed_limit_q15;
+    disabled_confirmed_ = false;
+
+    const uint32_t total_timeout = (cfg.timeout_ms > 0U) ? cfg.timeout_ms : kHandshakeTimeoutMs;
 
     step_            = Step::Enabling;
     phase_           = Phase::Base4;
@@ -98,38 +154,75 @@ SendResult GaiaHandshake::startEnable(uint32_t now_ms, const GaiaEnableConfig& c
     reply_count_     = cnt;
     touched_         = 0U;
     unhealthy_count_ = 0U;
-    deadline_        = now_ms + kHandshakeTimeoutMs;
+    deadline_        = now_ms + total_timeout;
     phase_deadline_  = now_ms + kPhaseTimeoutMs;
     return SendResult::Queued;
 }
 
 SendResult GaiaHandshake::startDisable(uint32_t now_ms) noexcept
 {
-    if (control_state_ == ControlState::Fault)
-    {
-        return SendResult::Blocked;
-    }
     if (step_ == Step::Disabling)
     {
         return SendResult::Busy;
     }
 
-    step_            = Step::Disabling;
-    phase_           = Phase::WaitIdle;
-    control_state_   = ControlState::Calibrating;
-    unhealthy_count_ = 0U;
-    stop_submitted_  = (link_.sendStop() == SendResult::Queued);
-    deadline_        = now_ms + kHandshakeTimeoutMs;
-    phase_deadline_  = now_ms + kPhaseTimeoutMs;
+    if ((control_state_ == ControlState::Stop) || (control_state_ == ControlState::Fault))
+    {
+        disable_target_state_ = control_state_;
+    }
+    else
+    {
+        disable_target_state_ = ControlState::Standby;
+        control_state_        = ControlState::Calibrating;
+    }
+
+    boot_stop_pending_  = false;
+    disabled_confirmed_ = false;
+    step_               = Step::Disabling;
+    phase_              = Phase::WaitIdle;
+    unhealthy_count_    = 0U;
+    command_time_       = now_ms;
+    stop_submitted_     = (link_.sendStop() == SendResult::Queued);
+    deadline_           = now_ms + kHandshakeTimeoutMs;
+    phase_deadline_     = now_ms + kPhaseTimeoutMs;
     return SendResult::Queued;
 }
 
 void GaiaHandshake::tick(uint32_t now_ms) noexcept
 {
+    /* 1. 上电非锁存 STOP 守卫：无电机时保持 Standby 不报障，收到 post-STOP IDLE 后解除阻塞 */
+    if (boot_stop_pending_ && (control_state_ == ControlState::Standby) && (step_ == Step::Idle))
+    {
+        if (!stop_submitted_)
+        {
+            if (link_.sendStop() == SendResult::Queued)
+            {
+                stop_submitted_ = true;
+                command_time_   = now_ms;
+            }
+            return;
+        }
+        if ((dev_.info().info1_count > 0U) && dev_.state().online)
+        {
+            if (((dev_.state().error_code & kDrvErrorMask) != 0U) || (dev_.moduleFsm() != kDrvFsmIdle))
+            {
+                fail(now_ms);
+                return;
+            }
+            if (hasFreshIdleAfterStop())
+            {
+                boot_stop_pending_  = false;
+                disabled_confirmed_ = true;
+                link_.clearBlock();
+            }
+        }
+        return;
+    }
+
     if (link_.isBlocked() && (step_ == Step::Idle) &&
         (control_state_ != ControlState::Stop) && (control_state_ != ControlState::Fault))
     {
-        fail();
+        fail(now_ms);
         return;
     }
 
@@ -144,6 +237,14 @@ void GaiaHandshake::tick(uint32_t now_ms) noexcept
         return;
     }
 
+    /* 2. Stop / Fault 态持续确认物理 STOP 到位并在需要时自动回滚改写过的限幅寄存器 */
+    if ((control_state_ == ControlState::Stop) || (control_state_ == ControlState::Fault))
+    {
+        advanceStoppedRollback(now_ms);
+        return;
+    }
+
+    /* 3. Enabled 态连续 3 拍防抖监测驱动在线、无故障且 FSM == RUN */
     if (control_state_ == ControlState::Enabled)
     {
         const MotorState& st      = dev_.state();
@@ -162,7 +263,7 @@ void GaiaHandshake::tick(uint32_t now_ms) noexcept
             }
             if (unhealthy_count_ >= kEnabledFaultDebounce)
             {
-                fail();
+                fail(now_ms);
             }
         }
     }
@@ -172,13 +273,13 @@ void GaiaHandshake::advanceEnable(uint32_t now_ms) noexcept
 {
     if (plat::base::isTimeDue(now_ms, deadline_) || plat::base::isTimeDue(now_ms, phase_deadline_))
     {
-        fail();
+        fail(now_ms);
         return;
     }
 
     if (((dev_.state().error_code & kDrvErrorMask) != 0U) || (dev_.moduleFsm() == kDrvFsmFault))
     {
-        fail();
+        fail(now_ms);
         return;
     }
 
@@ -191,7 +292,7 @@ void GaiaHandshake::advanceEnable(uint32_t now_ms) noexcept
                 if ((current_limit_q15_ != 0U) &&
                     ((i4.max_current_q15 < current_limit_q15_) || (i4.protect_limit_q15 > current_limit_q15_)))
                 {
-                    fail();
+                    fail(now_ms);
                     return;
                 }
                 original_current_q15_ = i4.max_current_q15;
@@ -211,7 +312,7 @@ void GaiaHandshake::advanceEnable(uint32_t now_ms) noexcept
                 const GaiaInfo6& i6 = dev_.info().info6;
                 if (i6.spd_limit_q15 == 0U)
                 {
-                    fail();
+                    fail(now_ms);
                     return;
                 }
                 original_speed_q15_ = i6.spd_limit_q15;
@@ -261,7 +362,7 @@ void GaiaHandshake::advanceEnable(uint32_t now_ms) noexcept
             {
                 if (dev_.info().info4.max_current_q15 != current_limit_q15_)
                 {
-                    fail();
+                    fail(now_ms);
                     return;
                 }
                 phase_          = (speed_limit_q15_ != 0U) ? Phase::SetSpeed : Phase::Arm;
@@ -295,7 +396,7 @@ void GaiaHandshake::advanceEnable(uint32_t now_ms) noexcept
             {
                 if (dev_.info().info6.spd_limit_q15 != speed_limit_q15_)
                 {
-                    fail();
+                    fail(now_ms);
                     return;
                 }
                 phase_          = Phase::Arm;
@@ -313,7 +414,7 @@ void GaiaHandshake::advanceEnable(uint32_t now_ms) noexcept
             }
             else if (r == SendResult::Blocked)
             {
-                fail();
+                fail(now_ms);
             }
             break;
         }
@@ -321,15 +422,18 @@ void GaiaHandshake::advanceEnable(uint32_t now_ms) noexcept
         case Phase::SendEnable:
             if (link_.sendEnable() == SendResult::Queued)
             {
+                command_time_   = now_ms;
                 phase_          = Phase::WaitRunning;
                 phase_deadline_ = deadline_;
             }
             break;
 
         case Phase::WaitRunning:
-            if ((dev_.moduleFsm() == kDrvFsmRun) &&
+            if ((dev_.info().info1_count > 0U) &&
+                (dev_.moduleFsm() == kDrvFsmRun) &&
                 link_.enableDelivered() &&
-                (static_cast<int32_t>(dev_.state().timestamp_ms - link_.enableWireMs()) > 0))
+                (static_cast<int32_t>(link_.enableWireMs() - command_time_) >= 0) &&
+                (static_cast<int32_t>(dev_.info().info1_ms - link_.enableWireMs()) > 0))
             {
                 control_state_   = ControlState::Enabled;
                 step_            = Step::Idle;
@@ -339,7 +443,7 @@ void GaiaHandshake::advanceEnable(uint32_t now_ms) noexcept
             break;
 
         default:
-            fail();
+            fail(now_ms);
             break;
     }
 }
@@ -348,7 +452,11 @@ void GaiaHandshake::advanceDisable(uint32_t now_ms) noexcept
 {
     if (plat::base::isTimeDue(now_ms, deadline_) || plat::base::isTimeDue(now_ms, phase_deadline_))
     {
-        fail();
+        if (touched_ != 0U)
+        {
+            restore_failed_ = true;
+        }
+        fail(now_ms);
         return;
     }
 
@@ -360,18 +468,21 @@ void GaiaHandshake::advanceDisable(uint32_t now_ms) noexcept
                 if (link_.sendStop() == SendResult::Queued)
                 {
                     stop_submitted_ = true;
+                    command_time_   = now_ms;
                     phase_deadline_ = now_ms + kPhaseTimeoutMs;
                 }
                 break;
             }
-            if ((dev_.moduleFsm() == kDrvFsmIdle) &&
-                link_.stopDelivered() &&
-                (static_cast<int32_t>(dev_.state().timestamp_ms - link_.stopWireMs()) > 0))
+            if (hasFreshIdleAfterStop())
             {
+                disabled_confirmed_ = true;
                 if (touched_ == 0U)
                 {
-                    link_.clearBlock();
-                    control_state_ = ControlState::Standby;
+                    if (disable_target_state_ == ControlState::Standby)
+                    {
+                        link_.clearBlock();
+                    }
+                    control_state_ = disable_target_state_;
                     step_          = Step::Idle;
                     phase_         = Phase::None;
                 }
@@ -419,14 +530,18 @@ void GaiaHandshake::advanceDisable(uint32_t now_ms) noexcept
             {
                 if (dev_.info().info4.max_current_q15 != original_current_q15_)
                 {
-                    fail();
+                    restore_failed_ = true;
+                    fail(now_ms);
                     return;
                 }
                 touched_ = static_cast<uint8_t>(touched_ & ~0x01U);
                 if ((touched_ & 0x02U) == 0U)
                 {
-                    link_.clearBlock();
-                    control_state_ = ControlState::Standby;
+                    if (disable_target_state_ == ControlState::Standby)
+                    {
+                        link_.clearBlock();
+                    }
+                    control_state_ = disable_target_state_;
                     step_          = Step::Idle;
                     phase_         = Phase::None;
                 }
@@ -441,8 +556,11 @@ void GaiaHandshake::advanceDisable(uint32_t now_ms) noexcept
         case Phase::RestoreSpeed:
             if ((touched_ & 0x02U) == 0U)
             {
-                link_.clearBlock();
-                control_state_ = ControlState::Standby;
+                if (disable_target_state_ == ControlState::Standby)
+                {
+                    link_.clearBlock();
+                }
+                control_state_ = disable_target_state_;
                 step_          = Step::Idle;
                 phase_         = Phase::None;
                 break;
@@ -471,31 +589,71 @@ void GaiaHandshake::advanceDisable(uint32_t now_ms) noexcept
             {
                 if (dev_.info().info6.spd_limit_q15 != original_speed_q15_)
                 {
-                    fail();
+                    restore_failed_ = true;
+                    fail(now_ms);
                     return;
                 }
                 touched_ = static_cast<uint8_t>(touched_ & ~0x02U);
-                link_.clearBlock();
-                control_state_ = ControlState::Standby;
+                if (disable_target_state_ == ControlState::Standby)
+                {
+                    link_.clearBlock();
+                }
+                control_state_ = disable_target_state_;
                 step_          = Step::Idle;
                 phase_         = Phase::None;
             }
             break;
 
         default:
-            fail();
+            fail(now_ms);
             break;
     }
 }
 
-void GaiaHandshake::fail() noexcept
+void GaiaHandshake::advanceStoppedRollback(uint32_t now_ms) noexcept
 {
-    (void)link_.sendStop();
-    control_state_   = ControlState::Fault;
-    step_            = Step::Idle;
-    phase_           = Phase::None;
-    unhealthy_count_ = 0U;
-    stop_submitted_  = false;
+    if (!stop_submitted_)
+    {
+        if (link_.sendStop() == SendResult::Queued)
+        {
+            stop_submitted_ = true;
+            command_time_   = now_ms;
+            phase_deadline_ = now_ms + kPhaseTimeoutMs;
+        }
+        return;
+    }
+
+    if (!disabled_confirmed_)
+    {
+        if (!hasFreshIdleAfterStop())
+        {
+            return;
+        }
+        disabled_confirmed_ = true;
+        if ((touched_ != 0U) && !restore_failed_)
+        {
+            disable_target_state_ = control_state_;
+            step_                 = Step::Disabling;
+            phase_                = ((touched_ & 0x01U) != 0U) ? Phase::RestoreCurrent : Phase::RestoreSpeed;
+            deadline_             = now_ms + kHandshakeTimeoutMs;
+            phase_deadline_       = now_ms + kPhaseTimeoutMs;
+        }
+    }
+}
+
+void GaiaHandshake::fail(uint32_t now_ms) noexcept
+{
+    const bool stop_ok    = (link_.sendStop() == SendResult::Queued);
+    control_state_        = (control_state_ == ControlState::Stop) ? ControlState::Stop : ControlState::Fault;
+    disable_target_state_ = control_state_;
+    step_                 = Step::Idle;
+    phase_                = Phase::None;
+    unhealthy_count_      = 0U;
+    boot_stop_pending_    = false;
+    disabled_confirmed_   = false;
+    command_time_         = now_ms;
+    phase_deadline_       = now_ms + kPhaseTimeoutMs;
+    stop_submitted_       = stop_ok;
 }
 
 } // namespace sdk::motor::detail

@@ -148,10 +148,9 @@ std::size_t packControlFrame(uint8_t  dev_id,
     return kFrameLen;
 }
 
-std::size_t packPositionFrame(uint8_t dev_id, float deg, uint8_t* frame) noexcept
+std::size_t packPositionFrame(uint8_t dev_id, float deg, uint8_t* frame, float speed_rpm) noexcept
 {
-    /* 实机位置模式需要保留非零速度参考字段 */
-    return packControlFrame(dev_id, kCmdSetRef, deg, kDefaultPosSpeedRpm, 0.0f, frame);
+    return packControlFrame(dev_id, kCmdSetRef, deg, speed_rpm, 0.0f, frame);
 }
 
 std::size_t packVelocityFrame(uint8_t dev_id, float rpm, uint8_t* frame) noexcept
@@ -168,12 +167,15 @@ std::size_t packVelocityFrame(uint8_t dev_id, float rpm, uint8_t* frame) noexcep
     return packControlFrame(dev_id, kCmdSetRef, 0.0f, clamped_rpm, 0.0f, frame);
 }
 
-std::size_t packCommandFrame(uint8_t dev_id, const Command& cmd, uint8_t* frame) noexcept
+std::size_t packCommandFrame(uint8_t        dev_id,
+                             const Command& cmd,
+                             uint8_t*       frame,
+                             float          position_speed_rpm) noexcept
 {
     switch (cmd.mode)
     {
         case ControlMode::Position:
-            return packPositionFrame(dev_id, uradToDeg(cmd.position_urad), frame);
+            return packPositionFrame(dev_id, uradToDeg(cmd.position_urad), frame, position_speed_rpm);
         case ControlMode::Velocity:
             return packVelocityFrame(dev_id, uradsToRpm(cmd.velocity_urad_s), frame);
         case ControlMode::Current:

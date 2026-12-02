@@ -13,7 +13,6 @@ target_link_libraries(example_dual_axis_finger_board
         plat::container
         plat::bus
         plat::comm
-        sdk::finger_protocol
         sdk::encoder
         sdk::strain
         sdk::motor
