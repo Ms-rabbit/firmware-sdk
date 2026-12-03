@@ -4,7 +4,7 @@
 
 ## 一、核心分层
 
-```mermaid
+```  mermaid
 flowchart TD
     L3["Layer 3: 各板卡应用仓 (board/ + app/)<br/>BSP引脚、Boot移植、BoardTopology、SystemBoot/CommTask接线"]
     L2["Layer 2: components/ (命名空间 sdk::, 头文件 sdk/...)<br/>跨板器件驱动、运动控制与本地试运行存储（零上位机业务协议）"]
