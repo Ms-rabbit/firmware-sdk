@@ -49,6 +49,26 @@
       }
     },
     {
+      "name": "host-linux-asan",
+      "displayName": "Host PC Tests with ASan + UBSan (Linux GCC)",
+      "generator": "Unix Makefiles",
+      "binaryDir": "${sourceDir}/build/host-linux-asan",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
+      },
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_C_FLAGS": "-fsanitize=address,undefined -fno-sanitize=vptr -fno-omit-frame-pointer",
+        "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-sanitize=vptr -fno-omit-frame-pointer",
+        "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=address,undefined -fno-sanitize=vptr",
+        "SDK_BUILD_TESTS": "ON",
+        "SDK_BUILD_EXAMPLES": "ON",
+        "SDK_STRICT_WARNINGS": "ON"
+      }
+    },
+    {
       "name": "arm-cortex-m33-linux",
       "displayName": "ARM Cortex-M33 Static Libraries (Linux, arm-none-eabi-gcc/g++)",
       "generator": "Unix Makefiles",
@@ -81,6 +101,10 @@
       "configurePreset": "host-linux"
     },
     {
+      "name": "host-linux-asan",
+      "configurePreset": "host-linux-asan"
+    },
+    {
       "name": "arm-cortex-m33-linux",
       "configurePreset": "arm-cortex-m33-linux"
     }
@@ -96,6 +120,13 @@
     {
       "name": "host-linux",
       "configurePreset": "host-linux",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "host-linux-asan",
+      "configurePreset": "host-linux-asan",
       "output": {
         "outputOnFailure": true
       }

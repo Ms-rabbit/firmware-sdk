@@ -1,22 +1,30 @@
 # =============================================================================
-# Firmware SDK GitLab CI 最小可用版流水线 (兼容 GitLab CE 11.x+ & Linux Shell Runner)
+# Firmware SDK GitLab CI 标准流水线 (兼容 GitLab CE 11.x+ & Linux Shell Runner)
 #
-# 阶段设计（快失败原则）：
-#   1. check       : 源码架构边界与零动态内存红线静态扫描（秒级）
-#   2. test        : PC 宿主机 GCC 编译 + 全量 GoogleTest 单测 + 端到端示例
-#   3. cross-build : ARM Cortex-M33 裸机交叉编译 + 二进制零堆/零异常符号审计
+# 触发策略：
+#   - 任意分支推送 / master / vX.Y.Z Tag：自动执行 check -> test -> cross-build -> static-analysis
+#   - 仅当推送语义化版本 Tag (vX.Y.Z) 时：额外触发 release 阶段，打包发布归档供板卡 Submodule 归档
 #
-# 配套 Runner 与仓库配置指南见：docs/ci_cd_guide.md
+# 注意：每个作业中的 `tags: [firmware-sdk]` 是 GitLab Runner 调度标签（指定构建机），与 Git Tag 无关。
 # =============================================================================
 
 stages:
   - check
   - test
   - cross-build
+  - static-analysis
+  - release
 
 # -----------------------------------------------------------------------------
-# Stage 1: 源码架构与嵌入式红线检查
+# Stage 1: 快速静态门禁（分支/Tag/Commit 规范 + 架构红线 + 增量代码格式）
 # -----------------------------------------------------------------------------
+convention-check:
+  stage: check
+  tags:
+    - firmware-sdk
+  script:
+    - python3 scripts/check_git_conventions.py
+
 redline-check:
   stage: check
   tags:
@@ -24,8 +32,17 @@ redline-check:
   script:
     - python3 scripts/check_redlines.py
 
+format-check:
+  stage: check
+  tags:
+    - firmware-sdk
+  # 初期设为告警不阻断；Linux Runner 执行 `sudo apt-get install -y clang-format` 并稳定后可删掉 allow_failure 切为强门禁
+  allow_failure: true
+  script:
+    - python3 scripts/check_format.py
+
 # -----------------------------------------------------------------------------
-# Stage 2: PC 宿主机编译 + 全量单测与端到端闭环验证
+# Stage 2: PC 宿主机编译 + 全量单测 + ASan/UBSan 内存消毒测试
 # -----------------------------------------------------------------------------
 host-unit-tests:
   stage: test
@@ -41,8 +58,20 @@ host-unit-tests:
     paths:
       - build/host-linux/junit.xml
 
+host-asan-ubsan:
+  stage: test
+  tags:
+    - firmware-sdk
+  variables:
+    ASAN_OPTIONS: "detect_leaks=1:abort_on_error=1"
+    UBSAN_OPTIONS: "print_stacktrace=1:halt_on_error=1"
+  script:
+    - cmake --preset host-linux-asan
+    - cmake --build --preset host-linux-asan --parallel
+    - ctest --preset host-linux-asan --output-on-failure
+
 # -----------------------------------------------------------------------------
-# Stage 3: ARM Cortex-M33 交叉编译与产物符号审计
+# Stage 3: ARM Cortex-M33 交叉编译与二进制零堆/零异常符号审计
 # 后续 master 合入 Cortex-M4F / M7 工具链后，按同样格式新增对应 job 即可
 # -----------------------------------------------------------------------------
 arm-cross-build-m33:
@@ -53,3 +82,50 @@ arm-cross-build-m33:
     - cmake --preset arm-cortex-m33-linux
     - cmake --build --preset arm-cortex-m33-linux --parallel
     - python3 scripts/check_redlines.py --skip-source --arm-build-dir build/arm-cortex-m33-linux
+  artifacts:
+    expire_in: 1 day
+    paths:
+      - build/arm-cortex-m33-linux/platform/*.a
+      - build/arm-cortex-m33-linux/components/*.a
+
+# -----------------------------------------------------------------------------
+# Stage 4: 静态缺陷扫描 (cppcheck)
+# -----------------------------------------------------------------------------
+cppcheck:
+  stage: static-analysis
+  tags:
+    - firmware-sdk
+  # 初期设为告警不阻断；Linux Runner 执行 `sudo apt-get install -y cppcheck` 并清零告警后可切为强门禁
+  allow_failure: true
+  script:
+    - |
+      if ! command -v cppcheck >/dev/null 2>&1; then
+        echo "未检测到 cppcheck，请在 Linux Runner 上执行: sudo apt-get update && sudo apt-get install -y cppcheck"
+        exit 1
+      fi
+    - cppcheck --enable=warning,performance,portability --std=c11 --std=c++17 --suppress=missingIncludeSystem --inline-suppr --error-exitcode=1 -I platform/include -I components/include platform/src components/src
+
+# -----------------------------------------------------------------------------
+# Stage 5: 版本发布归档（仅在推送 vX.Y.Z 语义化版本 Tag 时自动触发）
+# -----------------------------------------------------------------------------
+release-package:
+  stage: release
+  tags:
+    - firmware-sdk
+  only:
+    - /^v[0-9]+\.[0-9]+\.[0-9]+.*$/
+  except:
+    - branches
+  script:
+    - mkdir -p "release/firmware-sdk-${CI_COMMIT_TAG}/lib/cortex-m33"
+    - cp -r platform/include "release/firmware-sdk-${CI_COMMIT_TAG}/platform_include"
+    - cp -r components/include "release/firmware-sdk-${CI_COMMIT_TAG}/components_include"
+    - cp build/arm-cortex-m33-linux/platform/*.a build/arm-cortex-m33-linux/components/*.a "release/firmware-sdk-${CI_COMMIT_TAG}/lib/cortex-m33/"
+    - cp README.md CMakeLists.txt "release/firmware-sdk-${CI_COMMIT_TAG}/"
+    - tar -czf "release/firmware-sdk-${CI_COMMIT_TAG}-m33.tar.gz" -C release "firmware-sdk-${CI_COMMIT_TAG}"
+    - ls -lh "release/firmware-sdk-${CI_COMMIT_TAG}-m33.tar.gz"
+  artifacts:
+    name: "firmware-sdk-${CI_COMMIT_TAG}-m33"
+    expire_in: 90 days
+    paths:
+      - release/*.tar.gz

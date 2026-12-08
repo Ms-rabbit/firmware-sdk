@@ -21,7 +21,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# 统一供 SDK 内部库 Target 使用的严格编译选项（与 MCU 嵌入式红线一致）
+# 统一供 SDK 内部库 Target 使用的严格编译选项（与 STD-COD-EMB-001 及 MCU 嵌入式红线一致）
 add_library(sdk_internal_warnings INTERFACE)
 if(SDK_STRICT_WARNINGS)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
@@ -29,6 +29,10 @@ if(SDK_STRICT_WARNINGS)
             -Wall
             -Wextra
             -Werror
+            -Wshadow
+            -Wundef
+            -Wvla
+            $<$<COMPILE_LANGUAGE:C>:-Wstrict-prototypes>
             $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions>
             $<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>
         )

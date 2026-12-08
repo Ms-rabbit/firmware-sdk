@@ -4,16 +4,20 @@
 
 ---
 
-## 一、最小可用版流水线都检查什么？
+## 一、流水线 5 阶段检查规则
 
-每次发起 MR、合入 `master` 或打 `vX.Y.Z` Tag 时，[.gitlab-ci.yml](../.gitlab-ci.yml) 会自动执行 3 个阶段：
+每次分支推送、`master` 合入或打 `vX.Y.Z` Tag 时，[.gitlab-ci.yml](../.gitlab-ci.yml) 会自动执行：
 
-1. **`check` (`redline-check`)**：运行 [scripts/check_redlines.py](../scripts/check_redlines.py)，秒级拦截：
-   - `platform/`、`components/` 中误引入 `gd32*` / `stm32*` / `bsp_*` / `FreeRTOS` / `cmsis_os` 头文件；
-   - `platform/` 反向依赖 `components/`（`sdk/*`）；
-   - 库源码中使用 `malloc`/`free`/`new`/`delete`/`std::vector`/`std::string`。
-2. **`test` (`host-unit-tests`)**：使用 `host-linux` Preset 编译全量 C11 兼容测试、`-fno-exceptions -fno-rtti` 门禁测试、GoogleTest 单元测试及双轴端到端示例，并把 JUnit 测试报告直接挂到 GitLab MR 界面。
-3. **`cross-build` (`arm-cross-build`)**：交叉编译 **Cortex-M33** 裸机静态库（后续 `master` 合入 M4F / M7 工具链后可在 `.gitlab-ci.yml` 中一行开启三核矩阵），并用 `arm-none-eabi-nm` 审计产物确认零堆分配、零 C++ 异常符号，同时输出 `.text/.data/.bss` 体积汇总。
+1. **`check`（快速静态门禁）**：
+   - `convention-check`（[scripts/check_git_conventions.py](../scripts/check_git_conventions.py)）：校验分支命名（`master` 或 `feat|fix|refactor|docs|test|build|ci|chore|perf|hotfix/<desc>`）、Commit 规范（Conventional Commits）以及版本 Tag 与 `CMakeLists.txt` 版本一致性；
+   - `redline-check`（[scripts/check_redlines.py](../scripts/check_redlines.py)）：禁止芯片/BSP/RTOS 头文件、禁止 `platform/` 反向引用 `sdk/*`、禁止库源码动态内存分配；
+   - `format-check`（[scripts/check_format.py](../scripts/check_format.py)）：基于 `.clang-format` 仅检查增量改动行（初期 `allow_failure: true`）。
+2. **`test`（PC 宿主机单测 + 内存消毒）**：
+   - `host-unit-tests`：`host-linux` 全量编译与 `ctest`（含 C11 兼容、`noexcept/no-rtti` 门禁、GoogleTest 与端到端示例）；
+   - `host-asan-ubsan`：`host-linux-asan` 开启 AddressSanitizer + UBSan 重跑全量单测，捕获越界与未定义行为。
+3. **`cross-build` (`arm-cross-build-m33`)**：交叉编译 **Cortex-M33** 裸机静态库（后续 `master` 合入 M4F / M7 工具链后按同样格式补加对应 job），并用 `arm-none-eabi-nm` 审计产物确认零堆分配、零 C++ 异常符号，输出 `.text/.data/.bss` 体积汇总。
+4. **`static-analysis` (`cppcheck`)**：扫描 `platform/src` 与 `components/src` 潜在警告/性能/可移植性问题（初期 `allow_failure: true`）。
+5. **`release` (`release-package`)**：**仅在推送 `vX.Y.Z` 语义化版本 Tag 时自动触发**，打包头文件与 Cortex-M33 静态库为 `release/firmware-sdk-<tag>-m33.tar.gz`（保留 90 天）。
 
 ---
 
@@ -30,13 +34,15 @@
 # 1. 确认本机能访问 gitlab.local（如不通，先在 /etc/hosts 添加 "<GitLab服务器IP> gitlab.local"）
 curl -I http://gitlab.local
 
-# 2. 安装编译器、CMake、ARM 交叉工具链、Python3 与 Git
+# 2. 安装编译器、CMake、ARM 交叉工具链、Python3、Git 及格式/静态分析工具
 sudo apt-get update
 sudo apt-get install -y \
     git \
     build-essential \
     cmake \
     python3 \
+    clang-format \
+    cppcheck \
     gcc-arm-none-eabi \
     libnewlib-arm-none-eabi \
     libstdc++-arm-none-eabi-newlib

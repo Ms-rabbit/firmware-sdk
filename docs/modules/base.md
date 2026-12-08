@@ -2,8 +2,8 @@
 
 - **CMake Target**：`plat::base`
 - **头文件目录**：`platform/include/plat/base/`
-- **语言兼容**：C11（`byte_order.h` / `crc32.h` / `sha256.h`）+ C++17（`time_wrap.hpp`）
-- **外部依赖**：无（仅依赖 C/C++ 标准头文件 `<stdint.h>`、`<stddef.h>`、`<string.h>`）
+- **语言兼容**：C11（`status.h` / `byte_order.h` / `crc32.h` / `sha256.h`）+ C++17（`time_wrap.hpp`）
+- **外部依赖**：无（仅依赖 C/C++ 标准头文件 `<stdint.h>`、`<stddef.h>`、`<stdbool.h>`、`<string.h>`）
 
 ---
 
@@ -11,7 +11,7 @@
 
 `plat::base` 是整个 SDK 依赖树的**最底层叶节点**，只收录**无状态、无生命周期、零硬件/零 OS 依赖**的基础算子：
 
-- ✅ **允许收录**：安全端序序列化、标准检错/哈希算法（CRC-32 / SHA-256）、无符号时钟与序列号回绕比较。
+- ✅ **允许收录**：统一通用状态码（`Status_t`）、安全端序序列化、标准检错/哈希算法（CRC-32 / SHA-256）、无符号时钟与序列号回绕比较。
 - ❌ **严禁收录**：
   - 有状态容器或并发同步原语（请放 `plat::sync` / `plat::container`）；
   - 任何读取硬件定时器或 RTOS 时钟的代码（时间戳必须由外部参数传入）；
@@ -59,6 +59,14 @@
 | `isExpired(uint32_t now, uint32_t start, uint32_t timeout)` | 判定自 `start` 起是否已超时 |
 | `seqDiff16(uint16_t a, uint16_t b)` | 16 位序列号有符号差值（半窗 `±32767`） |
 | `isSeqNewer16(uint16_t candidate, uint16_t reference)` | 判定 `candidate` 是否严格新于 `reference` |
+
+### 2.5 `plat/base/status.h`（统一状态码，对齐 `STD-COD-EMB-001`）
+
+| 符号 | 说明 |
+| :--- | :--- |
+| `Status_t` | `STATUS_OK (0x00)`、`STATUS_ERR_PARAM (0x01)`、`STATUS_ERR_TIMEOUT (0x02)`、`STATUS_ERR_BUSY (0x03)`、`STATUS_ERR_HARDWARE (0x04)` |
+| `bool Status_IsOk(Status_t status)` | 纯内存判断是否成功（C++17 提供 `constexpr plat::base::isOk(...)` 与 `plat::base::Status` 别名） |
+| `const char *Status_GetName(Status_t status)` | 获取驻留 `.rodata` 的静态状态名字符串（零堆分配） |
 
 ---
 
