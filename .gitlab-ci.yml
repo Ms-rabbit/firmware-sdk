@@ -1,0 +1,55 @@
+# =============================================================================
+# Firmware SDK GitLab CI 最小可用版流水线 (兼容 GitLab CE 11.x+ & Linux Shell Runner)
+#
+# 阶段设计（快失败原则）：
+#   1. check       : 源码架构边界与零动态内存红线静态扫描（秒级）
+#   2. test        : PC 宿主机 GCC 编译 + 全量 GoogleTest 单测 + 端到端示例
+#   3. cross-build : ARM Cortex-M33 裸机交叉编译 + 二进制零堆/零异常符号审计
+#
+# 配套 Runner 与仓库配置指南见：docs/ci_cd_guide.md
+# =============================================================================
+
+stages:
+  - check
+  - test
+  - cross-build
+
+# -----------------------------------------------------------------------------
+# Stage 1: 源码架构与嵌入式红线检查
+# -----------------------------------------------------------------------------
+redline-check:
+  stage: check
+  tags:
+    - firmware-sdk
+  script:
+    - python3 scripts/check_redlines.py
+
+# -----------------------------------------------------------------------------
+# Stage 2: PC 宿主机编译 + 全量单测与端到端闭环验证
+# -----------------------------------------------------------------------------
+host-unit-tests:
+  stage: test
+  tags:
+    - firmware-sdk
+  script:
+    - cmake --preset host-linux
+    - cmake --build --preset host-linux --parallel
+    - ctest --preset host-linux --output-on-failure --output-junit "${CI_PROJECT_DIR}/build/host-linux/junit.xml"
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths:
+      - build/host-linux/junit.xml
+
+# -----------------------------------------------------------------------------
+# Stage 3: ARM Cortex-M33 交叉编译与产物符号审计
+# 后续 master 合入 Cortex-M4F / M7 工具链后，按同样格式新增对应 job 即可
+# -----------------------------------------------------------------------------
+arm-cross-build-m33:
+  stage: cross-build
+  tags:
+    - firmware-sdk
+  script:
+    - cmake --preset arm-cortex-m33-linux
+    - cmake --build --preset arm-cortex-m33-linux --parallel
+    - python3 scripts/check_redlines.py --skip-source --arm-build-dir build/arm-cortex-m33-linux

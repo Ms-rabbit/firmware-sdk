@@ -1,8 +1,8 @@
 {
-  "version": 6,
+  "version": 3,
   "cmakeMinimumRequired": {
     "major": 3,
-    "minor": 23,
+    "minor": 21,
     "patch": 0
   },
   "configurePresets": [
@@ -30,6 +30,41 @@
         "SDK_BUILD_EXAMPLES": "OFF",
         "SDK_STRICT_WARNINGS": "ON"
       }
+    },
+    {
+      "name": "host-linux",
+      "displayName": "Host PC Tests & Examples (Linux GCC + GTest)",
+      "generator": "Unix Makefiles",
+      "binaryDir": "${sourceDir}/build/host-linux",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
+      },
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "SDK_BUILD_TESTS": "ON",
+        "SDK_BUILD_EXAMPLES": "ON",
+        "SDK_STRICT_WARNINGS": "ON"
+      }
+    },
+    {
+      "name": "arm-cortex-m33-linux",
+      "displayName": "ARM Cortex-M33 Static Libraries (Linux, arm-none-eabi-gcc/g++)",
+      "generator": "Unix Makefiles",
+      "toolchainFile": "${sourceDir}/cmake/arm-cortex-m33.cmake",
+      "binaryDir": "${sourceDir}/build/arm-cortex-m33-linux",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
+      },
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "SDK_BUILD_TESTS": "OFF",
+        "SDK_BUILD_EXAMPLES": "OFF",
+        "SDK_STRICT_WARNINGS": "ON"
+      }
     }
   ],
   "buildPresets": [
@@ -40,12 +75,27 @@
     {
       "name": "arm-cortex-m33",
       "configurePreset": "arm-cortex-m33"
+    },
+    {
+      "name": "host-linux",
+      "configurePreset": "host-linux"
+    },
+    {
+      "name": "arm-cortex-m33-linux",
+      "configurePreset": "arm-cortex-m33-linux"
     }
   ],
   "testPresets": [
     {
       "name": "host-mingw",
       "configurePreset": "host-mingw",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "host-linux",
+      "configurePreset": "host-linux",
       "output": {
         "outputOnFailure": true
       }
