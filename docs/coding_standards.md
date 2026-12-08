@@ -54,7 +54,7 @@
 - **力矩 / 力**：`_nm`、`_mnm`、`_unm`、`_n`
 
 ### 3.2 返回码规范（统一 `Status_t` + 允许专用 `enum class`）
-1. **常规可失败公共接口**：统一使用 [plat/base/status.h](../platform/include/plat/base/status.h) 定义的 `Status_t`（`STATUS_OK`、`STATUS_ERR_PARAM`、`STATUS_ERR_TIMEOUT`、`STATUS_ERR_BUSY`、`STATUS_ERR_HARDWARE`），禁止返回裸整型 `-1 / 0 / 1`。
+1. **常规可失败公共接口**：统一使用 [plat/base/status.h](../platform/include/plat/base/status.h) 定义的 `Status_t`（`STATUS_OK`、`STATUS_ERR_PARAM`、`STATUS_ERR_TIMEOUT`、`STATUS_ERR_BUSY`、`STATUS_ERR_HARDWARE`、`STATUS_ERR_RANGE`、`STATUS_ERR_FAULT`），禁止返回裸整型 `-1 / 0 / 1`。
 2. **专用强类型枚举例外**：若某领域需要表达细粒度业务状态分流（如电机调度 `sdk::motor::SendResult` 区分 `Queued`/`Overwritten`/`Dropped`/`Blocked`/`Expired`），允许定义领域专用强类型 `enum class`，并必须在模块文档中写明每种返回值的处理契约。
 3. **只读查询与无失败函数**：查询值、`bool` 谓词（如 `isOnline()`）与无失败 `void` 函数保留对应返回类型。
 
