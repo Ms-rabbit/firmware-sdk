@@ -5,6 +5,7 @@
 #include "plat/base/byte_order.h"
 #include "plat/base/crc32.h"
 #include "plat/base/sha256.h"
+#include "plat/base/status.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -35,6 +36,11 @@ int main(void)
         0xa4, 0x95, 0x99, 0x1b, 0x78, 0x52, 0xb8, 0x55
     };
     C_CHECK(memcmp(digest, kEmptySha256, sizeof(digest)) == 0);
+
+    C_CHECK(Status_IsOk(STATUS_OK));
+    C_CHECK(!Status_IsOk(STATUS_ERR_PARAM));
+    C_CHECK(strcmp(Status_GetName(STATUS_OK), "OK") == 0);
+    C_CHECK(strcmp(Status_GetName(STATUS_ERR_HARDWARE), "ERR_HARDWARE") == 0);
 
     puts("PASS: test_base_c (strict C11)");
     return 0;

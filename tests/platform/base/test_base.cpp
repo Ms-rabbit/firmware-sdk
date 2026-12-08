@@ -7,6 +7,7 @@
 #include "plat/base/byte_order.h"
 #include "plat/base/crc32.h"
 #include "plat/base/sha256.h"
+#include "plat/base/status.h"
 #include "plat/base/time_wrap.hpp"
 
 #include <array>
@@ -211,4 +212,27 @@ TEST(TimeWrapTest, SixteenBitSequenceWraparoundSemantics)
     EXPECT_TRUE(plat::base::isSeqNewer16(0x0002U, 0xFFFEU));
     EXPECT_FALSE(plat::base::isSeqNewer16(0xFFFEU, 0x0002U));
     EXPECT_FALSE(plat::base::isSeqNewer16(100U, 100U));
+}
+
+/* =========================================================================
+ * 5. Status_t 公共统一状态码测试
+ * ========================================================================= */
+TEST(StatusTest, StandardErrorCodesAndHelpers) {
+    EXPECT_EQ(static_cast<int>(STATUS_OK), 0x00);
+    EXPECT_EQ(static_cast<int>(STATUS_ERR_PARAM), 0x01);
+    EXPECT_EQ(static_cast<int>(STATUS_ERR_TIMEOUT), 0x02);
+    EXPECT_EQ(static_cast<int>(STATUS_ERR_BUSY), 0x03);
+    EXPECT_EQ(static_cast<int>(STATUS_ERR_HARDWARE), 0x04);
+
+    EXPECT_TRUE(Status_IsOk(STATUS_OK));
+    EXPECT_TRUE(plat::base::isOk(STATUS_OK));
+    EXPECT_FALSE(Status_IsOk(STATUS_ERR_PARAM));
+    EXPECT_FALSE(plat::base::isOk(STATUS_ERR_BUSY));
+
+    EXPECT_STREQ(Status_GetName(STATUS_OK), "OK");
+    EXPECT_STREQ(Status_GetName(STATUS_ERR_PARAM), "ERR_PARAM");
+    EXPECT_STREQ(Status_GetName(STATUS_ERR_TIMEOUT), "ERR_TIMEOUT");
+    EXPECT_STREQ(Status_GetName(STATUS_ERR_BUSY), "ERR_BUSY");
+    EXPECT_STREQ(Status_GetName(STATUS_ERR_HARDWARE), "ERR_HARDWARE");
+    EXPECT_STREQ(Status_GetName(static_cast<Status_t>(0xFF)), "ERR_UNKNOWN");
 }

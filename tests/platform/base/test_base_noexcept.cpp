@@ -5,6 +5,7 @@
 #include "plat/base/byte_order.h"
 #include "plat/base/crc32.h"
 #include "plat/base/sha256.h"
+#include "plat/base/status.h"
 #include "plat/base/time_wrap.hpp"
 #include <cstdio>
 
@@ -13,6 +14,8 @@ static_assert(plat::base::elapsedSince(0x00000005U, 0xFFFFFFFBU) == 10U, "wrapar
 static_assert(plat::base::isExpired(0x00000005U, 0xFFFFFFFBU, 10U), "wraparound isExpired constexpr failed");
 static_assert(plat::base::seqDiff16(0x0002U, 0xFFFEU) == 4, "wraparound seqDiff16 constexpr failed");
 static_assert(plat::base::isSeqNewer16(0x0002U, 0xFFFEU), "wraparound isSeqNewer16 constexpr failed");
+static_assert(plat::base::isOk(STATUS_OK), "Status_t OK constexpr failed");
+static_assert(!plat::base::isOk(STATUS_ERR_TIMEOUT), "Status_t error constexpr failed");
 
 int main()
 {
