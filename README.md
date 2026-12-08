@@ -65,6 +65,7 @@ cmake --build --preset arm-cortex-m33
 
 - [架构边界与板卡接入指南](docs/architecture.md)
 - [统一命名与嵌入式编码规范](docs/coding_standards.md)
+- [CI/CD 与 MR 协作标准化指南](docs/ci_cd_guide.md)
 - [base 模块说明书](docs/modules/base.md)
 - [sync 模块说明书](docs/modules/sync.md)
 - [container 模块说明书](docs/modules/container.md)

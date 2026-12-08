@@ -184,7 +184,8 @@ add_executable(test_strain
 target_include_directories(test_strain PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/fakes")
 target_link_libraries(test_strain PRIVATE sdk::strain GTest::gtest_main)
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(test_strain PRIVATE -Wall -Wextra -Werror)
+    # sdk::strain 以 -fno-rtti 编译，单测中实例化派生模板 StrainBridge<N> 需保持 RTTI 选项一致
+    target_compile_options(test_strain PRIVATE -Wall -Wextra -Werror -fno-rtti)
 endif()
 gtest_discover_tests(test_strain TEST_PREFIX "sdk.strain.")
 
@@ -248,6 +249,7 @@ add_executable(test_eskin
 )
 target_link_libraries(test_eskin PRIVATE sdk::tactile GTest::gtest_main)
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(test_eskin PRIVATE -Wall -Wextra -Werror)
+    # sdk::tactile 以 -fno-rtti 编译，单测中实例化派生模板 ESkinMatrix<R, C> 需保持 RTTI 选项一致
+    target_compile_options(test_eskin PRIVATE -Wall -Wextra -Werror -fno-rtti)
 endif()
 gtest_discover_tests(test_eskin TEST_PREFIX "sdk.tactile.")
