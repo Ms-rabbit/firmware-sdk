@@ -41,6 +41,8 @@ int main(void)
     C_CHECK(!Status_IsOk(STATUS_ERR_PARAM));
     C_CHECK(strcmp(Status_GetName(STATUS_OK), "OK") == 0);
     C_CHECK(strcmp(Status_GetName(STATUS_ERR_HARDWARE), "ERR_HARDWARE") == 0);
+    C_CHECK(strcmp(Status_GetName(STATUS_ERR_RANGE), "ERR_RANGE") == 0);
+    C_CHECK(strcmp(Status_GetName(STATUS_ERR_FAULT), "ERR_FAULT") == 0);
 
     puts("PASS: test_base_c (strict C11)");
     return 0;

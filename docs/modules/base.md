@@ -64,7 +64,7 @@
 
 | 符号 | 说明 |
 | :--- | :--- |
-| `Status_t` | `STATUS_OK (0x00)`、`STATUS_ERR_PARAM (0x01)`、`STATUS_ERR_TIMEOUT (0x02)`、`STATUS_ERR_BUSY (0x03)`、`STATUS_ERR_HARDWARE (0x04)` |
+| `Status_t` | `STATUS_OK (0x00)`、`STATUS_ERR_PARAM (0x01)`、`STATUS_ERR_TIMEOUT (0x02)`、`STATUS_ERR_BUSY (0x03)`、`STATUS_ERR_HARDWARE (0x04)`、`STATUS_ERR_RANGE (0x05)`、`STATUS_ERR_FAULT (0x06)` |
 | `bool Status_IsOk(Status_t status)` | 纯内存判断是否成功（C++17 提供 `constexpr plat::base::isOk(...)` 与 `plat::base::Status` 别名） |
 | `const char *Status_GetName(Status_t status)` | 获取驻留 `.rodata` 的静态状态名字符串（零堆分配） |
 

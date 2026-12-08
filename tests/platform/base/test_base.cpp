@@ -223,6 +223,8 @@ TEST(StatusTest, StandardErrorCodesAndHelpers) {
     EXPECT_EQ(static_cast<int>(STATUS_ERR_TIMEOUT), 0x02);
     EXPECT_EQ(static_cast<int>(STATUS_ERR_BUSY), 0x03);
     EXPECT_EQ(static_cast<int>(STATUS_ERR_HARDWARE), 0x04);
+    EXPECT_EQ(static_cast<int>(STATUS_ERR_RANGE), 0x05);
+    EXPECT_EQ(static_cast<int>(STATUS_ERR_FAULT), 0x06);
 
     EXPECT_TRUE(Status_IsOk(STATUS_OK));
     EXPECT_TRUE(plat::base::isOk(STATUS_OK));
@@ -234,5 +236,7 @@ TEST(StatusTest, StandardErrorCodesAndHelpers) {
     EXPECT_STREQ(Status_GetName(STATUS_ERR_TIMEOUT), "ERR_TIMEOUT");
     EXPECT_STREQ(Status_GetName(STATUS_ERR_BUSY), "ERR_BUSY");
     EXPECT_STREQ(Status_GetName(STATUS_ERR_HARDWARE), "ERR_HARDWARE");
+    EXPECT_STREQ(Status_GetName(STATUS_ERR_RANGE), "ERR_RANGE");
+    EXPECT_STREQ(Status_GetName(STATUS_ERR_FAULT), "ERR_FAULT");
     EXPECT_STREQ(Status_GetName(static_cast<Status_t>(0xFF)), "ERR_UNKNOWN");
 }
