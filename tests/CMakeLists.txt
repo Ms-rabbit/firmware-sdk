@@ -253,3 +253,31 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(test_eskin PRIVATE -Wall -Wextra -Werror -fno-rtti)
 endif()
 gtest_discover_tests(test_eskin TEST_PREFIX "sdk.tactile.")
+
+# -----------------------------------------------------------------------------
+# 11. Layer 2: 新增外设组件 (KTH7823 / TMC6460 / PWM Motor / NTC / Fan / RGB)
+# -----------------------------------------------------------------------------
+add_executable(test_new_hw_c
+    components/periph/test_new_hw_c.c
+)
+target_link_libraries(test_new_hw_c PRIVATE sdk::encoder sdk::motor sdk::temperature sdk::periph)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(test_new_hw_c PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+endif()
+add_test(NAME sdk.periph.hw_c11_compat COMMAND test_new_hw_c)
+
+add_executable(test_new_periphs
+    components/periph/test_new_periphs.cpp
+)
+target_link_libraries(test_new_periphs
+    PRIVATE
+        sdk::encoder
+        sdk::motor
+        sdk::temperature
+        sdk::periph
+        GTest::gtest_main
+)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(test_new_periphs PRIVATE -Wall -Wextra -Werror)
+endif()
+gtest_discover_tests(test_new_periphs TEST_PREFIX "sdk.periph.")

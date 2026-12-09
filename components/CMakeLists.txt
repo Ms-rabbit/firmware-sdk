@@ -20,9 +20,10 @@ target_link_libraries(sdk_boot_record
         sdk_internal_warnings
 )
 
-# 2. sdk::encoder (C++17 位置编码器抽象 + MPS MA600 多实例驱动)
+# 2. sdk::encoder (C++17 位置编码器抽象 + MPS MA600 / KTH7823 多实例驱动)
 add_library(sdk_encoder STATIC
     src/encoder/ma600.cpp
+    src/encoder/kth7823.cpp
 )
 add_library(sdk::encoder ALIAS sdk_encoder)
 target_include_directories(sdk_encoder
@@ -50,13 +51,15 @@ target_link_libraries(sdk_strain
         sdk_internal_warnings
 )
 
-# 6. sdk::motor (C++17 通用电机抽象 + 通用 TxScheduler + 纯 Gaia 驱动)
+# 6. sdk::motor (C++17 通用电机抽象 + 通用 TxScheduler + Gaia / TMC6460 / PWM 驱动)
 add_library(sdk_motor STATIC
     src/motor/gaia_protocol.cpp
     src/motor/gaia_device.cpp
     src/motor/gaia_link.cpp
     src/motor/gaia_handshake.cpp
     src/motor/gaia_motor_driver.cpp
+    src/motor/tmc6460_motor_driver.cpp
+    src/motor/pwm_motor_driver.cpp
 )
 add_library(sdk::motor ALIAS sdk_motor)
 target_include_directories(sdk_motor
@@ -104,6 +107,35 @@ target_include_directories(sdk_tactile
 target_link_libraries(sdk_tactile
     PUBLIC
         plat::sync
+    PRIVATE
+        sdk_internal_warnings
+)
+
+# 9. sdk::temperature (C++17 NTC 温度传感器驱动，内置 1D 卡尔曼滤波与三级热保护)
+add_library(sdk_temperature STATIC
+    src/temperature/ntc_sensor.cpp
+)
+add_library(sdk::temperature ALIAS sdk_temperature)
+target_include_directories(sdk_temperature
+    PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+)
+target_link_libraries(sdk_temperature
+    PRIVATE
+        sdk_internal_warnings
+)
+
+# 10. sdk::periph (C++17 通用板级辅助外设：PWM 散热风扇 + RGB 状态灯)
+add_library(sdk_periph STATIC
+    src/periph/pwm_fan.cpp
+    src/periph/rgb_led.cpp
+)
+add_library(sdk::periph ALIAS sdk_periph)
+target_include_directories(sdk_periph
+    PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+)
+target_link_libraries(sdk_periph
     PRIVATE
         sdk_internal_warnings
 )
