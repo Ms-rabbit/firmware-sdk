@@ -172,18 +172,25 @@ sudo gitlab-runner status
 
 ### 2. 提交前本地一键预检（Windows PowerShell）
 
+> **Windows 环境前置要求**：
+> - MinGW-w64 推荐 **`posix` 线程模型**或 **GCC 13+ UCRT 版**（可用 `g++ -v 2>&1 | Select-String "Thread model"` 检查；老版 GCC 8.x `win32` 线程模型会自动跳过并发用例）；
+> - 全部检查脚本已适配中文 PowerShell（cp936/GBK），如需统一 UTF-8 输出也可预先设置 `$env:PYTHONUTF8 = 1`；
+> - 如需在本地跑 `check_format.py`，需安装 `clang-format >= 15`。
+
 在推送分支提 MR 前，建议在本地先跑一遍，30 秒内提前发现问题：
 
 ```powershell
-# 1. 源码架构与零堆红线检查
+# 1. 分支/Commit 规范 + 源码架构红线 + 增量格式检查
+python scripts/check_git_conventions.py
 python scripts/check_redlines.py
+python scripts/check_format.py
 
 # 2. PC 宿主机单测与端到端示例
 cmake --preset host-mingw
 cmake --build --preset host-mingw --parallel
 ctest --preset host-mingw --output-on-failure
 
-# 3. ARM 交叉编译（按需验证 M33 / M4F / M7）与产物符号审计
+# 3. ARM 交叉编译与产物符号审计
 cmake --preset arm-cortex-m33
 cmake --build --preset arm-cortex-m33 --parallel
 python scripts/check_redlines.py --skip-source --arm-build-dir build/arm-cortex-m33

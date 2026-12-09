@@ -16,8 +16,7 @@ extern "C" {
 #endif
 
 /*! \brief 获取流式 CRC-32 初始状态值 */
-static inline uint32_t Crc32_Init(void)
-{
+static inline uint32_t Crc32_Init(void) {
     return UINT32_C(0xFFFFFFFF);
 }
 
@@ -25,8 +24,7 @@ static inline uint32_t Crc32_Init(void)
 uint32_t Crc32_Update(uint32_t state, const uint8_t *data, size_t length);
 
 /*! \brief 结束流式计算并输出最终 CRC-32 校验码 */
-static inline uint32_t Crc32_Final(uint32_t state)
-{
+static inline uint32_t Crc32_Final(uint32_t state) {
     return ~state;
 }
 

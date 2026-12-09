@@ -10,9 +10,10 @@ Firmware SDK Git 协作规范校验脚本（分支命名 / 版本 Tag / Conventi
      - 必须匹配语义化版本：^v<major>.<minor>.<patch>(-<prerelease>)?$
      - 且 <major>.<minor>.<patch> 必须与根目录 CMakeLists.txt 中的 project(... VERSION x.y.z) 一致
   3. Commit 标题（Conventional Commits）：
-     - 校验当前分支相对 origin/master 的新增提交（若在 master 或无 origin/master 则校验 HEAD）
-     - 必须匹配：^(feat|fix|refactor|docs|test|build|ci|chore|perf|style|revert)(<scope>)?(!)?: <subject>
-     - 自动放行 Git 自动生成的 Merge / Revert 提交
+     - 功能分支：严格校验 <base>..HEAD（--no-merges），CI 环境下基线缺失直接报错不静默降级
+     - master 分支：优先校验 CI_COMMIT_BEFORE_SHA..HEAD（--no-merges），真正拦截合入的非规范提交
+     - 版本 Tag：校验最新非合并提交（git log -n 1 --no-merges HEAD）
+     - 若存在 CI_MERGE_REQUEST_TITLE（高版本 GitLab MR 流水线），同步校验 MR 标题
 """
 
 from __future__ import annotations
@@ -42,13 +43,9 @@ COMMIT_RE = re.compile(
     r"(!)?: .+"
 )
 
-AUTO_COMMIT_PREFIXES = (
-    "Merge branch ",
-    "Merge remote-tracking branch ",
-    "Merge pull request ",
+# 仅放行 git revert 自动生成提交；Merge 提交已由 --no-merges 排除，避免掩盖实际合入提交
+REVERT_COMMIT_PREFIXES = (
     'Revert "',
-    "合并分支 ",
-    "合并远程跟踪分支 ",
     '还原 "',
 )
 
@@ -56,6 +53,15 @@ CMAKE_VERSION_RE = re.compile(
     r"project\s*\([^)]*\bVERSION\s+([0-9]+\.[0-9]+\.[0-9]+)",
     re.IGNORECASE | re.DOTALL,
 )
+
+
+def configure_console_streams() -> None:
+    """防止 Windows cp936/GBK 控制台因输出非 GBK 字符抛 UnicodeEncodeError。"""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, OSError):
+            pass
 
 
 def run_git(args: List[str]) -> Tuple[int, str]:
@@ -69,6 +75,13 @@ def run_git(args: List[str]) -> Tuple[int, str]:
         check=False,
     )
     return proc.returncode, proc.stdout.strip()
+
+
+def is_valid_commit(ref: str) -> bool:
+    if not ref or set(ref) == {"0"}:
+        return False
+    rc, _ = run_git(["rev-parse", "--verify", f"{ref}^{{commit}}"])
+    return rc == 0
 
 
 def get_cmake_version() -> str | None:
@@ -127,28 +140,71 @@ def check_ref_name() -> Tuple[List[str], str, bool]:
     return errors, branch, False
 
 
+def resolve_commit_log_args(branch: str, is_tag: bool) -> Tuple[List[str] | None, str, str | None]:
+    """决定提交校验范围，返回 (git_log_args, scope_desc, error_msg)。"""
+    in_ci = bool(os.environ.get("GITLAB_CI") or os.environ.get("CI"))
+    mr_base = os.environ.get("CI_MERGE_REQUEST_DIFF_BASE_SHA", "").strip()
+    before_sha = os.environ.get("CI_COMMIT_BEFORE_SHA", "").strip()
+
+    if is_tag:
+        return ["log", "-n", "1", "--no-merges", "--format=%h%x09%s", "HEAD"], "HEAD (latest non-merge)", None
+
+    if branch in ALLOWED_PROTECTED_BRANCHES:
+        if is_valid_commit(before_sha):
+            rev_range = f"{before_sha}..HEAD"
+            return ["log", "--no-merges", "--format=%h%x09%s", rev_range], f"{before_sha[:8]}..HEAD (--no-merges)", None
+        if in_ci and before_sha and set(before_sha) != {"0"}:
+            return (
+                None,
+                "",
+                f"[Commit 规范] CI 中无法解析基线提交 CI_COMMIT_BEFORE_SHA={before_sha}，请确认已配置 GIT_DEPTH: '0'。",
+            )
+        return ["log", "-n", "1", "--no-merges", "--format=%h%x09%s", "HEAD"], "HEAD (latest non-merge)", None
+
+    # 功能分支：优先 MR diff 基线，其次 origin/master；CI 中缺失基线直接报错不静默降级
+    if is_valid_commit(mr_base):
+        rev_range = f"{mr_base}..HEAD"
+        return ["log", "--no-merges", "--format=%h%x09%s", rev_range], f"{mr_base[:8]}..HEAD (--no-merges)", None
+
+    if is_valid_commit("origin/master"):
+        return ["log", "--no-merges", "--format=%h%x09%s", "origin/master..HEAD"], "origin/master..HEAD (--no-merges)", None
+
+    if in_ci:
+        return (
+            None,
+            "",
+            "[Commit 规范] CI 环境中未找到 origin/master 基线，拒绝静默降级检查；请确认 .gitlab-ci.yml 已配置 GIT_DEPTH: '0'。",
+        )
+
+    return ["log", "-n", "1", "--no-merges", "--format=%h%x09%s", "HEAD"], "HEAD (local fallback)", None
+
+
 def check_commits(branch: str, is_tag: bool) -> List[str]:
     errors: List[str] = []
 
-    use_range = False
-    if not is_tag and branch not in ALLOWED_PROTECTED_BRANCHES:
-        rc, _ = run_git(["rev-parse", "--verify", "origin/master"])
-        if rc == 0:
-            use_range = True
+    # 若高版本 GitLab MR 流水线注入了 MR 标题，同步校验（Squash 合并时 MR 标题会成为主干提交）
+    mr_title = os.environ.get("CI_MERGE_REQUEST_TITLE", "").strip()
+    if mr_title:
+        clean_title = re.sub(r"^(?:Draft:\s*|WIP:\s*)", "", mr_title, flags=re.IGNORECASE)
+        if not COMMIT_RE.match(clean_title):
+            errors.append(
+                f"[MR 标题规范] '{mr_title}' 不符合 Conventional Commits（Squash 合并将直接写入主干历史）。"
+            )
 
-    if use_range:
-        rc, out = run_git(["log", "--format=%h%x09%s", "origin/master..HEAD"])
-        scope_desc = "origin/master..HEAD"
-    else:
-        rc, out = run_git(["log", "-n", "1", "--format=%h%x09%s", "HEAD"])
-        scope_desc = "HEAD"
+    log_args, scope_desc, resolve_err = resolve_commit_log_args(branch, is_tag)
+    if resolve_err:
+        errors.append(resolve_err)
+        return errors
+    assert log_args is not None
 
+    rc, out = run_git(log_args)
     if rc != 0:
-        return [f"[Commit 规范] 读取提交记录失败 ({scope_desc})。"]
+        errors.append(f"[Commit 规范] 读取提交记录失败 ({scope_desc})。")
+        return errors
 
     lines = [line for line in out.splitlines() if line.strip()]
     if not lines:
-        print(f"[git-check] 范围 {scope_desc} 无新增提交。")
+        print(f"[git-check] 范围 {scope_desc} 无新增非合并提交。")
         return errors
 
     print(f"[git-check] 正在校验 {len(lines)} 条提交 ({scope_desc})...")
@@ -157,7 +213,7 @@ def check_commits(branch: str, is_tag: bool) -> List[str]:
         if len(parts) != 2:
             continue
         sha, subject = parts[0], parts[1].strip()
-        if any(subject.startswith(prefix) for prefix in AUTO_COMMIT_PREFIXES):
+        if any(subject.startswith(prefix) for prefix in REVERT_COMMIT_PREFIXES):
             continue
         if not COMMIT_RE.match(subject):
             errors.append(
@@ -171,17 +227,18 @@ def check_commits(branch: str, is_tag: bool) -> List[str]:
 
 
 def main() -> int:
+    configure_console_streams()
     ref_errors, branch, is_tag = check_ref_name()
     commit_errors = check_commits(branch, is_tag)
     all_errors = ref_errors + commit_errors
 
     if all_errors:
-        print("\n❌ Git 协作规范检查未通过：", file=sys.stderr)
+        print("\n[FAIL] Git 协作规范检查未通过：", file=sys.stderr)
         for err in all_errors:
             print(f"  - {err}", file=sys.stderr)
         return 1
 
-    print("✅ Git 分支命名与 Commit 规范检查全部通过！")
+    print("[PASS] Git 分支命名与 Commit 规范检查全部通过！")
     return 0
 
 

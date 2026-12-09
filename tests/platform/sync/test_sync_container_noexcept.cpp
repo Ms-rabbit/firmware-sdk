@@ -11,16 +11,14 @@
 
 struct SamplePayload {
     uint32_t seq{0U};
-    int32_t  value{0};
+    int32_t value{0};
 };
 
-int main()
-{
+int main() {
     plat::sync::CriticalGuard::resetMockDepth();
     {
         plat::sync::CriticalGuard g{};
-        if (plat::sync::CriticalGuard::mockDepth() != 1)
-        {
+        if (plat::sync::CriticalGuard::mockDepth() != 1) {
             return 1;
         }
     }
@@ -29,26 +27,22 @@ int main()
     seq.publish(SamplePayload{1U, -42});
     SamplePayload out{};
     seq.read(out);
-    if ((out.seq != 1U) || (out.value != -42))
-    {
+    if ((out.seq != 1U) || (out.value != -42)) {
         return 2;
     }
 
     plat::sync::SnapshotSlot<SamplePayload> slot{};
     slot.publish(SamplePayload{2U, 99});
-    if (!slot.read(out) || (out.value != 99))
-    {
+    if (!slot.read(out) || (out.value != 99)) {
         return 3;
     }
 
     plat::container::StaticRingQueue<uint32_t, 4U> q{};
-    if (!q.push(7U))
-    {
+    if (!q.push(7U)) {
         return 4;
     }
     uint32_t v = 0U;
-    if (!q.peek(v) || (v != 7U) || !q.pop(v) || (v != 7U))
-    {
+    if (!q.peek(v) || (v != 7U) || !q.pop(v) || (v != 7U)) {
         return 5;
     }
 

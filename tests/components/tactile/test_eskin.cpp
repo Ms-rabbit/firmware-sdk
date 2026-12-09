@@ -14,12 +14,12 @@ namespace {
 using namespace sdk::tactile;
 
 struct FakeESkinHw final {
-    bool                 init_ok{true};
-    uint8_t              selected_row{0xFFU};
-    uint8_t              selected_col{0xFFU};
-    uint32_t             select_row_calls{0U};
-    uint32_t             select_col_calls{0U};
-    uint32_t             release_calls{0U};
+    bool init_ok{true};
+    uint8_t selected_row{0xFFU};
+    uint8_t selected_col{0xFFU};
+    uint32_t select_row_calls{0U};
+    uint32_t select_col_calls{0U};
+    uint32_t release_calls{0U};
     std::vector<uint8_t> row_history{};
     std::vector<uint8_t> col_history{};
 
@@ -27,31 +27,27 @@ struct FakeESkinHw final {
     uint8_t last_hw_mux_ch{0xFFU};
     static constexpr uint8_t kPcbRowMap[6] = {2U, 1U, 0U, 3U, 4U, 6U};
 
-    static bool opInit(void* ctx) noexcept { return static_cast<FakeESkinHw*>(ctx)->init_ok; }
+    static bool opInit(void *ctx) noexcept { return static_cast<FakeESkinHw *>(ctx)->init_ok; }
 
-    static void opSelectRow(void* ctx, uint8_t row) noexcept
-    {
-        auto* self = static_cast<FakeESkinHw*>(ctx);
+    static void opSelectRow(void *ctx, uint8_t row) noexcept {
+        auto *self = static_cast<FakeESkinHw *>(ctx);
         self->selected_row = row;
         self->select_row_calls++;
         self->row_history.push_back(row);
-        if (row < 6U)
-        {
+        if (row < 6U) {
             self->last_hw_mux_ch = kPcbRowMap[row];
         }
     }
 
-    static void opSelectCol(void* ctx, uint8_t col) noexcept
-    {
-        auto* self = static_cast<FakeESkinHw*>(ctx);
+    static void opSelectCol(void *ctx, uint8_t col) noexcept {
+        auto *self = static_cast<FakeESkinHw *>(ctx);
         self->selected_col = col;
         self->select_col_calls++;
         self->col_history.push_back(col);
     }
 
-    static void opReleaseAll(void* ctx) noexcept
-    {
-        auto* self = static_cast<FakeESkinHw*>(ctx);
+    static void opReleaseAll(void *ctx) noexcept {
+        auto *self = static_cast<FakeESkinHw *>(ctx);
         self->release_calls++;
         self->selected_row = 0xFFU;
         self->selected_col = 0xFFU;
@@ -65,8 +61,7 @@ struct FakeESkinHw final {
     };
 };
 
-TEST(TactileESkinTest, InitValidationAndResetBehavior)
-{
+TEST(TactileESkinTest, InitValidationAndResetBehavior) {
     FakeESkinHw hw{};
 
     /* 非法操作表拒绝初始化 */
@@ -99,9 +94,8 @@ TEST(TactileESkinTest, InitValidationAndResetBehavior)
     EXPECT_EQ(hw.release_calls, rel_before + 1U);
 }
 
-TEST(TactileESkinTest, RowMajorScanOrderAndMinimalRowSwitching)
-{
-    FakeESkinHw         hw{};
+TEST(TactileESkinTest, RowMajorScanOrderAndMinimalRowSwitching) {
+    FakeESkinHw hw{};
     ESkinMatrix<6U, 6U> skin{FakeESkinHw::kOps, &hw};
     ASSERT_TRUE(skin.init());
 
@@ -111,10 +105,8 @@ TEST(TactileESkinTest, RowMajorScanOrderAndMinimalRowSwitching)
     hw.col_history.clear();
 
     /* 完整扫描一帧 36 点：每个点喂入 100 + row * 10 + col */
-    for (uint8_t r = 0U; r < 6U; ++r)
-    {
-        for (uint8_t c = 0U; c < 6U; ++c)
-        {
+    for (uint8_t r = 0U; r < 6U; ++r) {
+        for (uint8_t c = 0U; c < 6U; ++c) {
             EXPECT_EQ(hw.selected_row, r);
             EXPECT_EQ(hw.selected_col, c);
             skin.onSampleISR(static_cast<uint16_t>(100U + r * 10U + c), 12U);
@@ -129,7 +121,7 @@ TEST(TactileESkinTest, RowMajorScanOrderAndMinimalRowSwitching)
     EXPECT_EQ(skin.frameSequence(), 1U);
 
     std::array<uint16_t, 36U> out{};
-    TactileFrameMeta          meta{};
+    TactileFrameMeta meta{};
     ASSERT_TRUE(skin.readFrame(out.data(), out.size(), &meta));
     EXPECT_EQ(meta.frame_seq, 1U);
     EXPECT_EQ(meta.timestamp_ms, 12U);
@@ -137,10 +129,8 @@ TEST(TactileESkinTest, RowMajorScanOrderAndMinimalRowSwitching)
     EXPECT_EQ(meta.cols, 6U);
     EXPECT_FALSE(meta.tared);
 
-    for (uint8_t r = 0U; r < 6U; ++r)
-    {
-        for (uint8_t c = 0U; c < 6U; ++c)
-        {
+    for (uint8_t r = 0U; r < 6U; ++r) {
+        for (uint8_t c = 0U; c < 6U; ++c) {
             const uint16_t expected = static_cast<uint16_t>(100U + r * 10U + c);
             EXPECT_EQ(out[static_cast<std::size_t>(r) * 6U + c], expected);
             EXPECT_EQ(skin.filteredAt(r, c), expected);
@@ -154,9 +144,8 @@ TEST(TactileESkinTest, RowMajorScanOrderAndMinimalRowSwitching)
     EXPECT_EQ(skin.rawAt(0U, 6U), 0U);
 }
 
-TEST(TactileESkinTest, FirstFrameNoLagAndZeroTruncationDeadband)
-{
-    FakeESkinHw         hw{};
+TEST(TactileESkinTest, FirstFrameNoLagAndZeroTruncationDeadband) {
+    FakeESkinHw hw{};
     ESkinMatrix<2U, 2U> skin{FakeESkinHw::kOps, &hw};
     ASSERT_TRUE(skin.init());
 
@@ -169,18 +158,15 @@ TEST(TactileESkinTest, FirstFrameNoLagAndZeroTruncationDeadband)
     EXPECT_FLOAT_EQ(skin.lpfAlpha(), 0.3f);
 
     /* 第 1 帧：初值 97（首帧无冷启动拖尾，直接输出 97） */
-    for (int i = 0; i < 4; ++i)
-    {
+    for (int i = 0; i < 4; ++i) {
         skin.onSampleISR(97U, 10U);
     }
     EXPECT_EQ(skin.filteredAt(0U, 0U), 97U);
 
     /* 回归原整型截断死区 Bug：阶跃至 100 后，原代码 (uint16_t)(100*0.3 + 97*0.7) 永远卡死在 97；
        浮点 LPF 状态 + 四舍五入应在有限帧内精确收敛至 100 */
-    for (int frame = 0; frame < 15; ++frame)
-    {
-        for (int i = 0; i < 4; ++i)
-        {
+    for (int frame = 0; frame < 15; ++frame) {
+        for (int i = 0; i < 4; ++i) {
             skin.onSampleISR(100U, static_cast<uint32_t>(20 + frame * 10));
         }
     }
@@ -188,34 +174,31 @@ TEST(TactileESkinTest, FirstFrameNoLagAndZeroTruncationDeadband)
     EXPECT_EQ(skin.filteredAt(1U, 1U), 100U);
 }
 
-TEST(TactileESkinTest, PingPongDoubleBufferPreventsMidScanTearingAndFiresCallback)
-{
+TEST(TactileESkinTest, PingPongDoubleBufferPreventsMidScanTearingAndFiresCallback) {
     struct CallbackCapture {
-        ESkinMatrix<2U, 2U>* skin{nullptr};
-        FakeESkinHw*         hw{nullptr};
-        uint32_t             calls{0U};
-        uint32_t             seen_seq{0U};
-        uint16_t             seen_first{0U};
-        uint8_t              hw_row_at_cb{0xFFU};
-        uint8_t              hw_col_at_cb{0xFFU};
+        ESkinMatrix<2U, 2U> *skin{nullptr};
+        FakeESkinHw *hw{nullptr};
+        uint32_t calls{0U};
+        uint32_t seen_seq{0U};
+        uint16_t seen_first{0U};
+        uint8_t hw_row_at_cb{0xFFU};
+        uint8_t hw_col_at_cb{0xFFU};
 
-        static void onReady(void* ctx) noexcept
-        {
-            auto* self = static_cast<CallbackCapture*>(ctx);
+        static void onReady(void *ctx) noexcept {
+            auto *self = static_cast<CallbackCapture *>(ctx);
             self->calls++;
             self->hw_row_at_cb = self->hw->selected_row;
             self->hw_col_at_cb = self->hw->selected_col;
-            uint16_t         buf[4]{};
+            uint16_t buf[4]{};
             TactileFrameMeta meta{};
-            if (self->skin->readFrame(buf, 4U, &meta))
-            {
-                self->seen_seq   = meta.frame_seq;
+            if (self->skin->readFrame(buf, 4U, &meta)) {
+                self->seen_seq = meta.frame_seq;
                 self->seen_first = buf[0];
             }
         }
     };
 
-    FakeESkinHw         hw{};
+    FakeESkinHw hw{};
     ESkinMatrix<2U, 2U> skin{FakeESkinHw::kOps, &hw};
     ASSERT_TRUE(skin.init());
     ASSERT_TRUE(skin.setLpfAlpha(1.0f)); /* 直通便于观测帧边界值 */
@@ -224,8 +207,7 @@ TEST(TactileESkinTest, PingPongDoubleBufferPreventsMidScanTearingAndFiresCallbac
     skin.setFrameReadyCallback(&CallbackCapture::onReady, &cap);
 
     /* 第 1 帧全为 1000 */
-    for (int i = 0; i < 4; ++i)
-    {
+    for (int i = 0; i < 4; ++i) {
         skin.onSampleISR(1000U, 100U);
     }
     EXPECT_EQ(cap.calls, 1U);
@@ -238,14 +220,13 @@ TEST(TactileESkinTest, PingPongDoubleBufferPreventsMidScanTearingAndFiresCallbac
     skin.onSampleISR(3000U, 101U);
     skin.onSampleISR(3000U, 102U);
 
-    uint16_t         frame[4]{};
-    uint16_t         raw[4]{};
+    uint16_t frame[4]{};
+    uint16_t raw[4]{};
     TactileFrameMeta meta{};
     ASSERT_TRUE(skin.readFrame(frame, 4U, &meta));
     ASSERT_TRUE(skin.readRawFrame(raw, 4U));
     EXPECT_EQ(meta.frame_seq, 1U);
-    for (int i = 0; i < 4; ++i)
-    {
+    for (int i = 0; i < 4; ++i) {
         EXPECT_EQ(frame[i], 1000U);
         EXPECT_EQ(raw[i], 1000U);
     }
@@ -260,15 +241,13 @@ TEST(TactileESkinTest, PingPongDoubleBufferPreventsMidScanTearingAndFiresCallbac
     ASSERT_TRUE(skin.readFrame(frame, 4U, &meta));
     EXPECT_EQ(meta.frame_seq, 2U);
     EXPECT_EQ(meta.timestamp_ms, 104U);
-    for (int i = 0; i < 4; ++i)
-    {
+    for (int i = 0; i < 4; ++i) {
         EXPECT_EQ(frame[i], 3000U);
     }
 }
 
-TEST(TactileESkinTest, TareBaselineAndNetValues)
-{
-    FakeESkinHw         hw{};
+TEST(TactileESkinTest, TareBaselineAndNetValues) {
+    FakeESkinHw hw{};
     ESkinMatrix<2U, 2U> skin{FakeESkinHw::kOps, &hw};
     ASSERT_TRUE(skin.init());
     ASSERT_TRUE(skin.setLpfAlpha(1.0f));
@@ -278,8 +257,7 @@ TEST(TactileESkinTest, TareBaselineAndNetValues)
 
     /* 空载基线 [200, 350, 120, 500] */
     const uint16_t base[4] = {200U, 350U, 120U, 500U};
-    for (uint16_t v : base)
-    {
+    for (uint16_t v : base) {
         skin.onSampleISR(v, 10U);
     }
     ASSERT_TRUE(skin.tare());
@@ -287,12 +265,11 @@ TEST(TactileESkinTest, TareBaselineAndNetValues)
 
     /* 施加按压：[650, 350, 100, 1500] -> 净值 [+450, 0, -20, +1000] */
     const uint16_t pressed[4] = {650U, 350U, 100U, 1500U};
-    for (uint16_t v : pressed)
-    {
+    for (uint16_t v : pressed) {
         skin.onSampleISR(v, 20U);
     }
 
-    int16_t          net[4]{};
+    int16_t net[4]{};
     TactileFrameMeta meta{};
     ASSERT_TRUE(skin.readNetFrame(net, 4U, &meta));
     EXPECT_TRUE(meta.tared);
@@ -308,10 +285,9 @@ TEST(TactileESkinTest, TareBaselineAndNetValues)
     EXPECT_EQ(skin.netAt(1U, 1U), 1500);
 }
 
-TEST(TactileESkinTest, MultiInstanceDifferentSizesAreIsolated)
-{
-    FakeESkinHw         hw_tip{};
-    FakeESkinHw         hw_palm{};
+TEST(TactileESkinTest, MultiInstanceDifferentSizesAreIsolated) {
+    FakeESkinHw hw_tip{};
+    FakeESkinHw hw_palm{};
     ESkinMatrix<6U, 6U> fingertip{FakeESkinHw::kOps, &hw_tip};
     ESkinMatrix<2U, 4U> palm{FakeESkinHw::kOps, &hw_palm};
 
@@ -320,12 +296,10 @@ TEST(TactileESkinTest, MultiInstanceDifferentSizesAreIsolated)
     ASSERT_TRUE(fingertip.setLpfAlpha(1.0f));
     ASSERT_TRUE(palm.setLpfAlpha(0.5f));
 
-    for (uint16_t i = 0U; i < 36U; ++i)
-    {
+    for (uint16_t i = 0U; i < 36U; ++i) {
         fingertip.onSampleISR(static_cast<uint16_t>(500U + i), 100U);
     }
-    for (uint16_t i = 0U; i < 8U; ++i)
-    {
+    for (uint16_t i = 0U; i < 8U; ++i) {
         palm.onSampleISR(static_cast<uint16_t>(1000U + i), 200U);
     }
 
@@ -337,4 +311,4 @@ TEST(TactileESkinTest, MultiInstanceDifferentSizesAreIsolated)
     EXPECT_FALSE(fingertip.hasNewFrame(1U));
 }
 
-} // namespace
+}  // namespace

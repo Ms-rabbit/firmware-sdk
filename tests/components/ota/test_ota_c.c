@@ -6,84 +6,76 @@
 #include <stdio.h>
 #include <string.h>
 
-#define C_CHECK(expr)                                                               \
-    do {                                                                            \
-        if (!(expr)) {                                                              \
-            fprintf(stderr, "FAIL: %s:%d: %s\n", __FILE__, __LINE__, #expr);        \
-            return 1;                                                               \
-        }                                                                           \
+#define C_CHECK(expr)                                                        \
+    do {                                                                     \
+        if (!(expr)) {                                                       \
+            fprintf(stderr, "FAIL: %s:%d: %s\n", __FILE__, __LINE__, #expr); \
+            return 1;                                                        \
+        }                                                                    \
     } while (0)
 
 typedef struct {
     uint32_t base_addr;
     uint32_t sector_size;
-    uint8_t  mem[8192];
+    uint8_t mem[8192];
 } TinyFlash_t;
 
-static int tinyRead(void *ctx, uint32_t addr, void *dst, uint32_t len)
-{
+static int tinyRead(void *ctx, uint32_t addr, void *dst, uint32_t len) {
     TinyFlash_t *f = (TinyFlash_t *)ctx;
-    if ((addr < f->base_addr) || ((addr - f->base_addr + len) > sizeof(f->mem)))
-    {
+    if ((addr < f->base_addr) || ((addr - f->base_addr + len) > sizeof(f->mem))) {
         return -1;
     }
     memcpy(dst, &f->mem[addr - f->base_addr], len);
     return 0;
 }
 
-static int tinyProgram8(void *ctx, uint32_t addr, uint64_t val)
-{
+static int tinyProgram8(void *ctx, uint32_t addr, uint64_t val) {
     TinyFlash_t *f = (TinyFlash_t *)ctx;
-    if (((addr % 8U) != 0U) || (addr < f->base_addr) || ((addr - f->base_addr + 8U) > sizeof(f->mem)))
-    {
+    if (((addr % 8U) != 0U) || (addr < f->base_addr) ||
+        ((addr - f->base_addr + 8U) > sizeof(f->mem))) {
         return -1;
     }
     const uint32_t off = addr - f->base_addr;
-    for (uint32_t i = 0U; i < 8U; ++i)
-    {
+    for (uint32_t i = 0U; i < 8U; ++i) {
         f->mem[off + i] = (uint8_t)(val >> (8U * i));
     }
     return 0;
 }
 
-static int tinyErase(void *ctx, uint32_t addr)
-{
+static int tinyErase(void *ctx, uint32_t addr) {
     TinyFlash_t *f = (TinyFlash_t *)ctx;
-    if ((addr < f->base_addr) || (((addr - f->base_addr) % f->sector_size) != 0U))
-    {
+    if ((addr < f->base_addr) || (((addr - f->base_addr) % f->sector_size) != 0U)) {
         return -1;
     }
     const uint32_t off = addr - f->base_addr;
-    if ((off + f->sector_size) > sizeof(f->mem))
-    {
+    if ((off + f->sector_size) > sizeof(f->mem)) {
         return -1;
     }
     memset(&f->mem[off], 0xFF, f->sector_size);
     return 0;
 }
 
-static const StorageHwOps_t kTinyFlashOps = {
-    NULL, NULL, NULL, NULL, tinyRead, tinyProgram8, tinyErase
-};
+static const StorageHwOps_t kTinyFlashOps = {NULL,     NULL,         NULL,     NULL,
+                                             tinyRead, tinyProgram8, tinyErase};
 
-int main(void)
-{
+int main(void) {
     /* boot_record 纯 C11 校验 */
     TinyFlash_t flash;
-    flash.base_addr   = 0x08070000U;
+    flash.base_addr = 0x08070000U;
     flash.sector_size = 4096U;
     memset(flash.mem, 0xFF, sizeof(flash.mem));
 
-    const BootRecord_Store_t store = BootRecord_MakeStore(&kTinyFlashOps, &flash, 0x08070000U, 4096U);
-    BootRecord_t             rec;
+    const BootRecord_Store_t store =
+        BootRecord_MakeStore(&kTinyFlashOps, &flash, 0x08070000U, 4096U);
+    BootRecord_t rec;
     memset(&rec, 0, sizeof(rec));
-    rec.state        = BOOT_RECORD_STATE_REQUESTED;
+    rec.state = BOOT_RECORD_STATE_REQUESTED;
     rec.image_length = 65536U;
-    rec.sha256[0]    = 0xABU;
+    rec.sha256[0] = 0xABU;
     C_CHECK(BootRecord_Write(&store, &rec));
 
     BootRecord_t out_rec;
-    bool         allow_boot = false;
+    bool allow_boot = false;
     C_CHECK(BootRecord_AdvanceTrial(&store, &out_rec, &allow_boot));
     C_CHECK(allow_boot);
     C_CHECK(out_rec.state == BOOT_RECORD_STATE_TRIAL);

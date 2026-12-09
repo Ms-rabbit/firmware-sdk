@@ -29,13 +29,9 @@ typedef struct {
 } UartHwOps_t;
 
 /*! \brief 校验 UART 硬件操作表必填回调是否完备 */
-static inline bool UartHw_IsValid(const UartHwOps_t *ops)
-{
-    return (ops != NULL) &&
-           (ops->start_rx_dma != NULL) &&
-           (ops->start_tx_dma != NULL) &&
-           (ops->is_wire_tx_complete != NULL) &&
-           (ops->get_rx_dma_cursor != NULL);
+static inline bool UartHw_IsValid(const UartHwOps_t *ops) {
+    return (ops != NULL) && (ops->start_rx_dma != NULL) && (ops->start_tx_dma != NULL) &&
+           (ops->is_wire_tx_complete != NULL) && (ops->get_rx_dma_cursor != NULL);
 }
 
 #ifdef __cplusplus

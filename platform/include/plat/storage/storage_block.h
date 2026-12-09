@@ -15,35 +15,35 @@
 extern "C" {
 #endif
 
-#define STORAGE_BLOCK_MAGIC_DEFAULT  UINT32_C(0x47464342)         /* "BCFG" */
+#define STORAGE_BLOCK_MAGIC_DEFAULT  UINT32_C(0x47464342) /* "BCFG" */
 #define STORAGE_BLOCK_COMMIT_DEFAULT UINT64_C(0x314746434F4B4159) /* "1GFCOKAY" */
 #define STORAGE_BLOCK_PAYLOAD_MAX    (64U)
 #define STORAGE_BLOCK_RECORD_SIZE    (32U)
 
 /*! \brief 块存储操作结果码 */
 typedef enum {
-    STORAGE_BLOCK_OK = 0,   /*!< 操作成功 */
-    STORAGE_BLOCK_EMPTY,    /*!< 双扇区均为空白擦除态 (全 0xFF) */
-    STORAGE_BLOCK_CORRUPT,  /*!< 数据损坏、CRC 失败或双槽同代内容冲突 */
-    STORAGE_BLOCK_IO,       /*!< 底层 Flash 读/写/擦除 IO 错误 */
-    STORAGE_BLOCK_INVALID,  /*!< 非法配置或空指针参数 */
+    STORAGE_BLOCK_OK = 0, /*!< 操作成功 */
+    STORAGE_BLOCK_EMPTY, /*!< 双扇区均为空白擦除态 (全 0xFF) */
+    STORAGE_BLOCK_CORRUPT, /*!< 数据损坏、CRC 失败或双槽同代内容冲突 */
+    STORAGE_BLOCK_IO, /*!< 底层 Flash 读/写/擦除 IO 错误 */
+    STORAGE_BLOCK_INVALID, /*!< 非法配置或空指针参数 */
     STORAGE_BLOCK_EXHAUSTED /*!< Generation 代次已达 UINT32_MAX 上限 */
 } StorageBlock_Result_t;
 
 /*! \brief 双副本块存储几何与硬件注入配置 */
 typedef struct {
-    const StorageHwOps_t *hw_ops;       /*!< 底层 Flash 操作表 (必填) */
-    void                 *hw_ctx;       /*!< 透传给 hw_ops 的实例上下文 (可为 NULL) */
-    uint32_t              base_addr;    /*!< Slot 0 起始物理地址 (Slot 1 = base_addr + block_size) */
-    uint32_t              block_size;   /*!< 单个副本扇区字节大小 (例如 4096) */
-    uint32_t              magic;        /*!< 业务魔数 */
-    uint64_t              commit_token; /*!< 64-bit 两阶段提交标记 */
-    uint16_t              payload_size; /*!< 有效载荷字节数 (<= STORAGE_BLOCK_PAYLOAD_MAX，0 表示默认 4) */
+    const StorageHwOps_t *hw_ops; /*!< 底层 Flash 操作表 (必填) */
+    void *hw_ctx; /*!< 透传给 hw_ops 的实例上下文 (可为 NULL) */
+    uint32_t base_addr; /*!< Slot 0 起始物理地址 (Slot 1 = base_addr + block_size) */
+    uint32_t block_size; /*!< 单个副本扇区字节大小 (例如 4096) */
+    uint32_t magic; /*!< 业务魔数 */
+    uint64_t commit_token; /*!< 64-bit 两阶段提交标记 */
+    uint16_t payload_size; /*!< 有效载荷字节数 (<= STORAGE_BLOCK_PAYLOAD_MAX，0 表示默认 4) */
 } StorageBlock_Config_t;
 
 /*! \brief 读出的最新有效块记录快照 */
 typedef struct {
-    uint8_t  payload[STORAGE_BLOCK_PAYLOAD_MAX];
+    uint8_t payload[STORAGE_BLOCK_PAYLOAD_MAX];
     uint16_t payload_len;
     uint32_t generation;
 } StorageBlock_Snapshot_t;

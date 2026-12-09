@@ -11,7 +11,7 @@
 namespace plat::comm {
 
 class SessionLease final {
-public:
+   public:
     /*! \brief 完全复位连接状态（上电初始化使用，generation 归零） */
     void reset() noexcept;
 
@@ -31,34 +31,29 @@ public:
     void enterMaintenance() noexcept;
     void leaveMaintenance() noexcept;
 
-    uint32_t boundId() const noexcept      { return bound_id_; }
-    uint32_t generation() const noexcept   { return generation_; }
-    bool     isBound() const noexcept      { return bound_id_ != 0U; }
-    bool     isConfigured() const noexcept { return configured_; }
-    bool     inMaintenance() const noexcept { return maintenance_; }
+    uint32_t boundId() const noexcept { return bound_id_; }
+    uint32_t generation() const noexcept { return generation_; }
+    bool isBound() const noexcept { return bound_id_ != 0U; }
+    bool isConfigured() const noexcept { return configured_; }
+    bool inMaintenance() const noexcept { return maintenance_; }
 
-    bool isBoundTo(uint32_t session_id) const noexcept
-    {
+    bool isBoundTo(uint32_t session_id) const noexcept {
         return (bound_id_ != 0U) && (bound_id_ == session_id);
     }
 
     /*! \brief 当前连接是否具备开启周期数据流的条件 */
-    bool canStream() const noexcept
-    {
-        return isBound() && configured_ && !maintenance_;
-    }
+    bool canStream() const noexcept { return isBound() && configured_ && !maintenance_; }
 
     /*! \brief 当前连接是否允许受理指定 session_id 的实时控制/数据帧 */
-    bool isActiveFor(uint32_t session_id) const noexcept
-    {
+    bool isActiveFor(uint32_t session_id) const noexcept {
         return configured_ && !maintenance_ && isBoundTo(session_id);
     }
 
-private:
+   private:
     uint32_t bound_id_{0U};
     uint32_t generation_{0U};
-    bool     configured_{false};
-    bool     maintenance_{false};
+    bool configured_{false};
+    bool maintenance_{false};
 };
 
-} // namespace plat::comm
+}  // namespace plat::comm

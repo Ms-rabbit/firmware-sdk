@@ -12,28 +12,24 @@
 namespace plat::sync {
 
 #if defined(__GNUC__) && (defined(__arm__) || defined(__thumb__))
-__attribute__((always_inline)) static inline uint32_t getPrimask() noexcept
-{
+__attribute__((always_inline)) static inline uint32_t getPrimask() noexcept {
     uint32_t result = 0U;
     __asm__ volatile("MRS %0, primask" : "=r"(result));
     return result;
 }
 
-__attribute__((always_inline)) static inline void setPrimask(uint32_t mask) noexcept
-{
+__attribute__((always_inline)) static inline void setPrimask(uint32_t mask) noexcept {
     __asm__ volatile("MSR primask, %0" : : "r"(mask) : "memory");
 }
 
-__attribute__((always_inline)) static inline void disableIrq() noexcept
-{
+__attribute__((always_inline)) static inline void disableIrq() noexcept {
     __asm__ volatile("cpsid i" : : : "memory");
 }
 #endif
 
 class CriticalGuard final {
-public:
-    CriticalGuard() noexcept
-    {
+   public:
+    CriticalGuard() noexcept {
 #if defined(__GNUC__) && (defined(__arm__) || defined(__thumb__))
         saved_mask_ = getPrimask();
         disableIrq();
@@ -43,8 +39,7 @@ public:
 #endif
     }
 
-    ~CriticalGuard() noexcept
-    {
+    ~CriticalGuard() noexcept {
 #if defined(__GNUC__) && (defined(__arm__) || defined(__thumb__))
         setPrimask(saved_mask_);
 #else
@@ -52,15 +47,15 @@ public:
 #endif
     }
 
-    CriticalGuard(const CriticalGuard&)            = delete;
-    CriticalGuard& operator=(const CriticalGuard&) = delete;
+    CriticalGuard(const CriticalGuard &) = delete;
+    CriticalGuard &operator=(const CriticalGuard &) = delete;
 
 #if !(defined(__GNUC__) && (defined(__arm__) || defined(__thumb__)))
-    static int  mockDepth() noexcept { return s_mock_depth_; }
+    static int mockDepth() noexcept { return s_mock_depth_; }
     static void resetMockDepth() noexcept { s_mock_depth_ = 0; }
 #endif
 
-private:
+   private:
     uint32_t saved_mask_{0U};
 
 #if !(defined(__GNUC__) && (defined(__arm__) || defined(__thumb__)))
@@ -68,4 +63,4 @@ private:
 #endif
 };
 
-} // namespace plat::sync
+}  // namespace plat::sync

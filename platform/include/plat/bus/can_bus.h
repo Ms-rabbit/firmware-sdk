@@ -21,7 +21,7 @@ extern "C" {
 #endif
 
 #ifndef PLAT_CAN_BUS_HARD_CLEAR_GRACE_MS
-#define PLAT_CAN_BUS_HARD_CLEAR_GRACE_MS   (100U) /*!< 软 Abort 后等待硬件响应的防死锁宽限时间 (ms) */
+#define PLAT_CAN_BUS_HARD_CLEAR_GRACE_MS (100U) /*!< 软 Abort 后等待硬件响应的防死锁宽限时间 (ms) */
 #endif
 
 typedef enum {
@@ -43,7 +43,7 @@ typedef enum {
 } CanBus_TxState_t;
 
 typedef struct {
-    CanBus_Edge_t    bus;
+    CanBus_Edge_t bus;
     CanBus_TxEvent_t tx;
 } CanBus_StepResult_t;
 
@@ -56,35 +56,33 @@ typedef struct {
     uint32_t tx_timeout_count;
     uint32_t error_status;
     uint32_t error_counter;
-    bool     init_ok;
+    bool init_ok;
 } CanBus_Stats_t;
 
 typedef struct {
     const CanHwOps_t *hw_ops; /*!< 底层 CAN 硬件操作表 (必填) */
-    void             *hw_ctx; /*!< 透传给 hw_ops 的实例上下文 (可为 NULL) */
+    void *hw_ctx; /*!< 透传给 hw_ops 的实例上下文 (可为 NULL) */
 } CanBus_Config_t;
 
 typedef struct {
-    CanBus_Config_t  config;
-    uint32_t         tx_start_ms;
-    uint16_t         tx_timeout_ms;
+    CanBus_Config_t config;
+    uint32_t tx_start_ms;
+    uint16_t tx_timeout_ms;
     CanBus_TxState_t tx_state;
-    bool             bus_off;
-    CanBus_Stats_t   stats;
+    bool bus_off;
+    CanBus_Stats_t stats;
 } CanBus_t;
 
-bool                CanBus_Init(CanBus_t *p_bus, const CanBus_Config_t *p_cfg);
+bool CanBus_Init(CanBus_t *p_bus, const CanBus_Config_t *p_cfg);
 CanBus_StepResult_t CanBus_Step(CanBus_t *p_bus, uint32_t now_ms);
 
-bool                CanBus_PollRx(CanBus_t *p_bus, CanBusFrame_t *p_out_frame);
-bool                CanBus_SubmitTx(CanBus_t            *p_bus,
-                                    const CanBusFrame_t *p_frame,
-                                    uint32_t             now_ms,
-                                    uint16_t             timeout_ms);
-void                CanBus_AbortTx(CanBus_t *p_bus);
+bool CanBus_PollRx(CanBus_t *p_bus, CanBusFrame_t *p_out_frame);
+bool CanBus_SubmitTx(CanBus_t *p_bus, const CanBusFrame_t *p_frame, uint32_t now_ms,
+                     uint16_t timeout_ms);
+void CanBus_AbortTx(CanBus_t *p_bus);
 
-bool                CanBus_IsTxBusy(const CanBus_t *p_bus);
-void                CanBus_GetStats(const CanBus_t *p_bus, CanBus_Stats_t *p_out_stats);
+bool CanBus_IsTxBusy(const CanBus_t *p_bus);
+void CanBus_GetStats(const CanBus_t *p_bus, CanBus_Stats_t *p_out_stats);
 
 #ifdef __cplusplus
 }

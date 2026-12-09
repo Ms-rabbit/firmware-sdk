@@ -31,18 +31,16 @@ typedef struct {
     bool (*transfer_u16)(void *ctx, uint16_t tx_val, uint16_t *p_rx_val);
 
     /*! \brief 启动非阻塞 SPI DMA 双向收发 (可选，NULL 表示仅使用阻塞模式) */
-    bool (*start_dma_transfer)(void *ctx, const uint16_t *p_tx_buf, uint16_t *p_rx_buf, uint16_t count);
+    bool (*start_dma_transfer)(void *ctx, const uint16_t *p_tx_buf, uint16_t *p_rx_buf,
+                               uint16_t count);
 
     /*! \brief 查询 SPI DMA 是否仍在搬运 (可选，NULL 表示空闲) */
     bool (*is_dma_busy)(void *ctx);
 } Ma600HwOps_t;
 
 /*! \brief 校验 MA600 硬件操作表必填回调是否完备 */
-static inline bool Ma600Hw_IsValid(const Ma600HwOps_t *ops)
-{
-    return (ops != NULL) &&
-           (ops->set_cs != NULL) &&
-           (ops->delay_us != NULL) &&
+static inline bool Ma600Hw_IsValid(const Ma600HwOps_t *ops) {
+    return (ops != NULL) && (ops->set_cs != NULL) && (ops->delay_us != NULL) &&
            (ops->transfer_u16 != NULL);
 }
 

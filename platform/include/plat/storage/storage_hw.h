@@ -37,25 +37,18 @@ typedef struct {
 } StorageHwOps_t;
 
 /*! \brief 校验硬件操作表必填回调是否完备 */
-static inline bool StorageHw_IsValid(const StorageHwOps_t *ops)
-{
-    return (ops != NULL) &&
-           (ops->read != NULL) &&
-           (ops->program8 != NULL) &&
+static inline bool StorageHw_IsValid(const StorageHwOps_t *ops) {
+    return (ops != NULL) && (ops->read != NULL) && (ops->program8 != NULL) &&
            (ops->erase_block != NULL);
 }
 
 /*! \brief 检查缓冲区是否全部处于未编程擦除态 (0xFF) */
-static inline bool Storage_IsBlank(const uint8_t *data, size_t length)
-{
-    if (data == NULL)
-    {
+static inline bool Storage_IsBlank(const uint8_t *data, size_t length) {
+    if (data == NULL) {
         return (length == 0U);
     }
-    for (size_t i = 0U; i < length; ++i)
-    {
-        if (data[i] != 0xFFU)
-        {
+    for (size_t i = 0U; i < length; ++i) {
+        if (data[i] != 0xFFU) {
             return false;
         }
     }

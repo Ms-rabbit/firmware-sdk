@@ -16,33 +16,29 @@ class SnapshotSlot final {
     static_assert(std::is_default_constructible_v<T> && std::is_copy_assignable_v<T>,
                   "SnapshotSlot<T> requires default-constructible and copy-assignable type");
 
-public:
-    SnapshotSlot() noexcept                      = default;
-    SnapshotSlot(const SnapshotSlot&)            = delete;
-    SnapshotSlot& operator=(const SnapshotSlot&) = delete;
+   public:
+    SnapshotSlot() noexcept = default;
+    SnapshotSlot(const SnapshotSlot &) = delete;
+    SnapshotSlot &operator=(const SnapshotSlot &) = delete;
 
     /*! \brief 复位内部数据并将有效标志清零 */
-    void reset() noexcept
-    {
+    void reset() noexcept {
         CriticalGuard guard;
-        data_  = T{};
+        data_ = T{};
         valid_ = false;
     }
 
     /*! \brief 原子写入最新快照并置有效 */
-    void publish(const T& value) noexcept
-    {
+    void publish(const T &value) noexcept {
         CriticalGuard guard;
-        data_  = value;
+        data_ = value;
         valid_ = true;
     }
 
     /*! \brief 原子读取当前快照（返回 true 表示已发布有效数据；false 表示尚未发布或已复位） */
-    bool read(T& out_value) const noexcept
-    {
+    bool read(T &out_value) const noexcept {
         CriticalGuard guard;
-        if (!valid_)
-        {
+        if (!valid_) {
             return false;
         }
         out_value = data_;
@@ -50,15 +46,14 @@ public:
     }
 
     /*! \brief 查询当前槽位是否持有有效快照 */
-    bool isValid() const noexcept
-    {
+    bool isValid() const noexcept {
         CriticalGuard guard;
         return valid_;
     }
 
-private:
-    T    data_{};
+   private:
+    T data_{};
     bool valid_{false};
 };
 
-} // namespace plat::sync
+}  // namespace plat::sync

@@ -8,6 +8,10 @@
 # 注意：每个作业中的 `tags: [firmware-sdk]` 是 GitLab Runner 调度标签（指定构建机），与 Git Tag 无关。
 # =============================================================================
 
+# 关闭浅克隆，保证 origin/master 与 CI_COMMIT_BEFORE_SHA..HEAD 完整历史可达
+variables:
+  GIT_DEPTH: "0"
+
 stages:
   - check
   - test
@@ -36,8 +40,6 @@ format-check:
   stage: check
   tags:
     - firmware-sdk
-  # 初期设为告警不阻断；Linux Runner 执行 `sudo apt-get install -y clang-format` 并稳定后可删掉 allow_failure 切为强门禁
-  allow_failure: true
   script:
     - python3 scripts/check_format.py
 

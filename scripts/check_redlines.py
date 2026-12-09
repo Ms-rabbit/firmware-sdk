@@ -229,7 +229,17 @@ def check_arm_artifacts(arm_build_dir: Path) -> List[str]:
     return errors
 
 
+def configure_console_streams() -> None:
+    """防止 Windows cp936/GBK 控制台因输出非 GBK 字符抛 UnicodeEncodeError。"""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, OSError):
+            pass
+
+
 def main() -> int:
+    configure_console_streams()
     parser = argparse.ArgumentParser(description="Firmware SDK 架构红线与产物审计脚本")
     parser.add_argument(
         "--skip-source",
@@ -255,12 +265,12 @@ def main() -> int:
         all_errors.extend(check_arm_artifacts(build_dir))
 
     if all_errors:
-        print("\n❌ 红线检查未通过：", file=sys.stderr)
+        print("\n[FAIL] 红线检查未通过：", file=sys.stderr)
         for err in all_errors:
             print(f"  - {err}", file=sys.stderr)
         return 1
 
-    print("✅ 所有红线检查通过！")
+    print("[PASS] 所有红线检查通过！")
     return 0
 
 

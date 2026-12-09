@@ -14,41 +14,38 @@
 
 namespace {
 
-StorageBlock_Config_t makeBlockCfg(test::FakeFlashHw& flash, uint16_t payload_size = 4U)
-{
+StorageBlock_Config_t makeBlockCfg(test::FakeFlashHw &flash, uint16_t payload_size = 4U) {
     StorageBlock_Config_t cfg{};
-    cfg.hw_ops       = &test::FakeFlashHw::kOps;
-    cfg.hw_ctx       = &flash;
-    cfg.base_addr    = flash.base_addr;
-    cfg.block_size   = 4096U;
-    cfg.magic        = STORAGE_BLOCK_MAGIC_DEFAULT;
+    cfg.hw_ops = &test::FakeFlashHw::kOps;
+    cfg.hw_ctx = &flash;
+    cfg.base_addr = flash.base_addr;
+    cfg.block_size = 4096U;
+    cfg.magic = STORAGE_BLOCK_MAGIC_DEFAULT;
     cfg.commit_token = STORAGE_BLOCK_COMMIT_DEFAULT;
     cfg.payload_size = payload_size;
     return cfg;
 }
 
-StorageJournal_Config_t makeJournalCfg(test::FakeFlashHw& flash, uint32_t total_size = 2048U)
-{
+StorageJournal_Config_t makeJournalCfg(test::FakeFlashHw &flash, uint32_t total_size = 2048U) {
     StorageJournal_Config_t cfg{};
-    cfg.hw_ops        = &test::FakeFlashHw::kOps;
-    cfg.hw_ctx        = &flash;
-    cfg.base_addr     = flash.base_addr + 8192U;
-    cfg.total_size    = total_size;
-    cfg.magic         = STORAGE_JOURNAL_MAGIC_DEFAULT;
+    cfg.hw_ops = &test::FakeFlashHw::kOps;
+    cfg.hw_ctx = &flash;
+    cfg.base_addr = flash.base_addr + 8192U;
+    cfg.total_size = total_size;
+    cfg.magic = STORAGE_JOURNAL_MAGIC_DEFAULT;
     cfg.commit_marker = STORAGE_JOURNAL_COMMIT_DEFAULT;
     return cfg;
 }
 
-} // namespace
+}  // namespace
 
 /* =========================================================================
  * 1. StorageBlock (Ping-Pong A/B) 测试
  * ========================================================================= */
-TEST(StorageBlockTest, EmptyFirstWriteDedupAndPingPongRotation)
-{
-    test::FakeFlashHw           flash{};
+TEST(StorageBlockTest, EmptyFirstWriteDedupAndPingPongRotation) {
+    test::FakeFlashHw flash{};
     const StorageBlock_Config_t cfg = makeBlockCfg(flash);
-    StorageBlock_Snapshot_t     snap{};
+    StorageBlock_Snapshot_t snap{};
 
     EXPECT_EQ(StorageBlock_Read(&cfg, &snap), STORAGE_BLOCK_EMPTY);
     EXPECT_EQ(flash.read_session_depth, 0);
@@ -83,9 +80,8 @@ TEST(StorageBlockTest, EmptyFirstWriteDedupAndPingPongRotation)
     EXPECT_EQ(snap.generation, 3U);
 }
 
-TEST(StorageBlockTest, PowerCutBeforeCommitTokenRollsBackSafely)
-{
-    test::FakeFlashHw           flash{};
+TEST(StorageBlockTest, PowerCutBeforeCommitTokenRollsBackSafely) {
+    test::FakeFlashHw flash{};
     const StorageBlock_Config_t cfg = makeBlockCfg(flash);
 
     const uint8_t p3[4] = {3U, 0U, 0U, 0U};
@@ -93,7 +89,7 @@ TEST(StorageBlockTest, PowerCutBeforeCommitTokenRollsBackSafely)
 
     /* 模拟向 Slot 1 写 Generation=2, Node=7 时，写完前 24B 即掉电（未写 Commit Token） */
     const uint32_t slot1_addr = cfg.base_addr + cfg.block_size;
-    uint8_t        half[32]{};
+    uint8_t half[32]{};
     ByteOrder_WriteLE32(half, STORAGE_BLOCK_MAGIC_DEFAULT);
     half[4] = 1U;
     ByteOrder_WriteLE16(half + 6U, 32U);
@@ -109,11 +105,10 @@ TEST(StorageBlockTest, PowerCutBeforeCommitTokenRollsBackSafely)
     EXPECT_EQ(snap.generation, 1U);
 }
 
-TEST(StorageBlockTest, DetectsCrcCorruptionAndSameGenerationConflict)
-{
-    test::FakeFlashHw           flash{};
+TEST(StorageBlockTest, DetectsCrcCorruptionAndSameGenerationConflict) {
+    test::FakeFlashHw flash{};
     const StorageBlock_Config_t cfg = makeBlockCfg(flash);
-    StorageBlock_Snapshot_t     snap{};
+    StorageBlock_Snapshot_t snap{};
 
     const uint8_t p2[4] = {2U, 0U, 0U, 0U};
     ASSERT_EQ(StorageBlock_Write(&cfg, p2), STORAGE_BLOCK_OK);
@@ -138,30 +133,28 @@ TEST(StorageBlockTest, DetectsCrcCorruptionAndSameGenerationConflict)
     EXPECT_EQ(StorageBlock_Read(&cfg, &snap), STORAGE_BLOCK_CORRUPT);
 }
 
-TEST(StorageBlockTest, VariablePayload52BytesAndInvalidBounds)
-{
-    test::FakeFlashHw       flash{};
+TEST(StorageBlockTest, VariablePayload52BytesAndInvalidBounds) {
+    test::FakeFlashHw flash{};
     StorageBlock_Snapshot_t snap{};
 
     /* 非法超限载荷 / 空操作表 */
     StorageBlock_Config_t bad = makeBlockCfg(flash, STORAGE_BLOCK_PAYLOAD_MAX + 1U);
-    uint8_t               dummy[STORAGE_BLOCK_PAYLOAD_MAX + 1U]{};
+    uint8_t dummy[STORAGE_BLOCK_PAYLOAD_MAX + 1U]{};
     EXPECT_EQ(StorageBlock_Read(&bad, &snap), STORAGE_BLOCK_INVALID);
     EXPECT_EQ(StorageBlock_Write(&bad, dummy), STORAGE_BLOCK_INVALID);
 
     bad.payload_size = 4U;
-    bad.hw_ops       = nullptr;
+    bad.hw_ops = nullptr;
     EXPECT_EQ(StorageBlock_Read(&bad, &snap), STORAGE_BLOCK_INVALID);
 
     /* 52 字节变长载荷（模拟 boot_record_t） */
     StorageBlock_Config_t cfg52 = makeBlockCfg(flash, 52U);
-    cfg52.magic                 = 0x31435242U;
-    cfg52.commit_token          = 0x314352424F4B4159ULL;
+    cfg52.magic = 0x31435242U;
+    cfg52.commit_token = 0x314352424F4B4159ULL;
 
     uint8_t a[52]{};
     uint8_t b[52]{};
-    for (uint8_t i = 0U; i < 52U; ++i)
-    {
+    for (uint8_t i = 0U; i < 52U; ++i) {
         a[i] = static_cast<uint8_t>(i + 1U);
         b[i] = static_cast<uint8_t>(0xA0U + i);
     }
@@ -178,11 +171,10 @@ TEST(StorageBlockTest, VariablePayload52BytesAndInvalidBounds)
     EXPECT_EQ(std::memcmp(snap.payload, b, 52U), 0);
 }
 
-TEST(StorageBlockTest, IoErrorsPropagateAndCloseWriteSession)
-{
-    test::FakeFlashHw           flash{};
-    const StorageBlock_Config_t cfg   = makeBlockCfg(flash);
-    const uint8_t               p1[4] = {1U, 0U, 0U, 0U};
+TEST(StorageBlockTest, IoErrorsPropagateAndCloseWriteSession) {
+    test::FakeFlashHw flash{};
+    const StorageBlock_Config_t cfg = makeBlockCfg(flash);
+    const uint8_t p1[4] = {1U, 0U, 0U, 0U};
 
     flash.fail_next_erase = true;
     EXPECT_EQ(StorageBlock_Write(&cfg, p1), STORAGE_BLOCK_IO);
@@ -196,9 +188,8 @@ TEST(StorageBlockTest, IoErrorsPropagateAndCloseWriteSession)
 /* =========================================================================
  * 2. StorageJournal (环形追加单调日志) 测试
  * ========================================================================= */
-TEST(StorageJournalTest, FormatAdvanceAndFullSectorRollover)
-{
-    test::FakeFlashHw             flash{0x0807D000U, 12288U, 2048U};
+TEST(StorageJournalTest, FormatAdvanceAndFullSectorRollover) {
+    test::FakeFlashHw flash{0x0807D000U, 12288U, 2048U};
     const StorageJournal_Config_t cfg = makeJournalCfg(flash, 2048U); /* 2048 / 32 = 64 槽 */
 
     uint32_t count = 99U;
@@ -211,8 +202,7 @@ TEST(StorageJournalTest, FormatAdvanceAndFullSectorRollover)
     EXPECT_EQ(count, 0U);
 
     /* 顺序追加 1..63 填满第 1 轮全部 64 个槽位（期间零擦除） */
-    for (uint32_t expected = 1U; expected <= 63U; ++expected)
-    {
+    for (uint32_t expected = 1U; expected <= 63U; ++expected) {
         uint32_t new_c = 0U;
         ASSERT_EQ(StorageJournal_Advance(&cfg, &new_c), STORAGE_JOURNAL_OK);
         EXPECT_EQ(new_c, expected);
@@ -234,9 +224,8 @@ TEST(StorageJournalTest, FormatAdvanceAndFullSectorRollover)
     EXPECT_EQ(flash.write_session_depth, 0);
 }
 
-TEST(StorageJournalTest, DetectsTailDirtHalfWriteAndNonMonotonicGap)
-{
-    test::FakeFlashHw             flash{0x0807D000U, 12288U, 2048U};
+TEST(StorageJournalTest, DetectsTailDirtHalfWriteAndNonMonotonicGap) {
+    test::FakeFlashHw flash{0x0807D000U, 12288U, 2048U};
     const StorageJournal_Config_t cfg = makeJournalCfg(flash, 2048U);
 
     ASSERT_EQ(StorageJournal_Format(&cfg), STORAGE_JOURNAL_OK);
@@ -260,9 +249,8 @@ TEST(StorageJournalTest, DetectsTailDirtHalfWriteAndNonMonotonicGap)
     EXPECT_EQ(StorageJournal_ReadCurrent(&cfg, &c), STORAGE_JOURNAL_CORRUPT);
 }
 
-TEST(StorageJournalTest, HandlesExhaustedAndInvalidGeometry)
-{
-    test::FakeFlashHw             flash{0x0807D000U, 12288U, 2048U};
+TEST(StorageJournalTest, HandlesExhaustedAndInvalidGeometry) {
+    test::FakeFlashHw flash{0x0807D000U, 12288U, 2048U};
     const StorageJournal_Config_t cfg = makeJournalCfg(flash, 2048U);
 
     /* 预置一条 count = UINT32_MAX 的合法记录 -> Advance 返回 EXHAUSTED */

@@ -9,9 +9,8 @@
 
 #include <cstring>
 
-TEST(BootRecordTest, RequestedTrialRollbackAndConfirmLifecycle)
-{
-    test::FakeFlashHw        flash(0x08070000U, 8192U, 4096U);
+TEST(BootRecordTest, RequestedTrialRollbackAndConfirmLifecycle) {
+    test::FakeFlashHw flash(0x08070000U, 8192U, 4096U);
     const BootRecord_Store_t store =
         BootRecord_MakeStore(&test::FakeFlashHw::kOps, &flash, 0x08070000U, 4096U);
 
@@ -21,17 +20,15 @@ TEST(BootRecordTest, RequestedTrialRollbackAndConfirmLifecycle)
 
     /* 1. 写入 REQUESTED 并模拟 3 次未确认启动直至 ROLLED_BACK */
     BootRecord_t init_rec{};
-    init_rec.state        = BOOT_RECORD_STATE_REQUESTED;
+    init_rec.state = BOOT_RECORD_STATE_REQUESTED;
     init_rec.image_length = 123456U;
-    for (uint8_t i = 0U; i < 32U; ++i)
-    {
+    for (uint8_t i = 0U; i < 32U; ++i) {
         init_rec.sha256[i] = static_cast<uint8_t>(0xA0U + i);
     }
     ASSERT_TRUE(BootRecord_Write(&store, &init_rec));
 
     bool allow = false;
-    for (uint32_t attempt = 1U; attempt <= BOOT_RECORD_MAX_ATTEMPTS; ++attempt)
-    {
+    for (uint32_t attempt = 1U; attempt <= BOOT_RECORD_MAX_ATTEMPTS; ++attempt) {
         ASSERT_TRUE(BootRecord_AdvanceTrial(&store, &rec, &allow));
         EXPECT_TRUE(allow);
         EXPECT_EQ(rec.state, BOOT_RECORD_STATE_TRIAL);
@@ -65,20 +62,19 @@ TEST(BootRecordTest, RequestedTrialRollbackAndConfirmLifecycle)
     EXPECT_EQ(rec.state, BOOT_RECORD_STATE_CONFIRMED);
 }
 
-TEST(BootRecordTest, PingPongRecoveryAndInvalidStateFailClosed)
-{
-    test::FakeFlashHw        flash(0x08070000U, 8192U, 4096U);
+TEST(BootRecordTest, PingPongRecoveryAndInvalidStateFailClosed) {
+    test::FakeFlashHw flash(0x08070000U, 8192U, 4096U);
     const BootRecord_Store_t store =
         BootRecord_MakeStore(&test::FakeFlashHw::kOps, &flash, 0x08070000U, 4096U);
 
     BootRecord_t rec{};
-    rec.state        = BOOT_RECORD_STATE_REQUESTED;
+    rec.state = BOOT_RECORD_STATE_REQUESTED;
     rec.image_length = 4096U;
     ASSERT_TRUE(BootRecord_Write(&store, &rec));
 
     /* 推进到 TRIAL (写入对侧 Slot 1)，然后篡改 Slot 1，验证回退到 Slot 0 的 REQUESTED */
     BootRecord_t out{};
-    bool         allow = false;
+    bool allow = false;
     ASSERT_TRUE(BootRecord_AdvanceTrial(&store, &out, &allow));
     EXPECT_EQ(out.state, BOOT_RECORD_STATE_TRIAL);
 
