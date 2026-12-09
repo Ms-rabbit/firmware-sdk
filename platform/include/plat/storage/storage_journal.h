@@ -16,27 +16,27 @@ extern "C" {
 #endif
 
 #define STORAGE_JOURNAL_RECORD_SIZE    (32U)
-#define STORAGE_JOURNAL_MAGIC_DEFAULT  UINT32_C(0x314A4342)         /* "1JCB" */
+#define STORAGE_JOURNAL_MAGIC_DEFAULT  UINT32_C(0x314A4342) /* "1JCB" */
 #define STORAGE_JOURNAL_COMMIT_DEFAULT UINT64_C(0x434F4D4D49543131) /* "COMMIT11" */
 
 /*! \brief 日志操作结果码 */
 typedef enum {
-    STORAGE_JOURNAL_OK = 0,        /*!< 操作成功 */
+    STORAGE_JOURNAL_OK = 0, /*!< 操作成功 */
     STORAGE_JOURNAL_UNINITIALIZED, /*!< 扇区全为空白擦除态 (尚未格式化) */
-    STORAGE_JOURNAL_CORRUPT,       /*!< 扇区内容校验失败、跳号或含非法脏数据 */
-    STORAGE_JOURNAL_IO,            /*!< 底层 Flash 读/写/擦除 IO 错误 */
-    STORAGE_JOURNAL_EXHAUSTED,     /*!< 计数器已达 UINT32_MAX 上限 */
-    STORAGE_JOURNAL_INVALID        /*!< 非法配置或空指针参数 */
+    STORAGE_JOURNAL_CORRUPT, /*!< 扇区内容校验失败、跳号或含非法脏数据 */
+    STORAGE_JOURNAL_IO, /*!< 底层 Flash 读/写/擦除 IO 错误 */
+    STORAGE_JOURNAL_EXHAUSTED, /*!< 计数器已达 UINT32_MAX 上限 */
+    STORAGE_JOURNAL_INVALID /*!< 非法配置或空指针参数 */
 } StorageJournal_Result_t;
 
 /*! \brief 环形追加日志几何与硬件注入配置 */
 typedef struct {
-    const StorageHwOps_t *hw_ops;        /*!< 底层 Flash 操作表 (必填) */
-    void                 *hw_ctx;        /*!< 透传给 hw_ops 的实例上下文 (可为 NULL) */
-    uint32_t              base_addr;     /*!< 日志扇区起始物理地址 */
-    uint32_t              total_size;    /*!< 日志区总字节数 (须为 32 的正整数倍，例如 2048) */
-    uint32_t              magic;         /*!< 日志魔数 */
-    uint64_t              commit_marker; /*!< 64-bit 提交标记 */
+    const StorageHwOps_t *hw_ops; /*!< 底层 Flash 操作表 (必填) */
+    void *hw_ctx; /*!< 透传给 hw_ops 的实例上下文 (可为 NULL) */
+    uint32_t base_addr; /*!< 日志扇区起始物理地址 */
+    uint32_t total_size; /*!< 日志区总字节数 (须为 32 的正整数倍，例如 2048) */
+    uint32_t magic; /*!< 日志魔数 */
+    uint64_t commit_marker; /*!< 64-bit 提交标记 */
 } StorageJournal_Config_t;
 
 /*!

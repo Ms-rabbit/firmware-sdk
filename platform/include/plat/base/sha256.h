@@ -21,7 +21,7 @@ typedef struct {
     uint32_t state[8];
     uint64_t total_bytes;
     uint32_t used;
-    uint8_t  buffer[64];
+    uint8_t buffer[64];
 } Sha256_Ctx_t;
 
 /*! \brief 初始化 SHA-256 上下文 */

@@ -7,8 +7,7 @@
 #include "plat/container/static_ring_queue.hpp"
 #include <cstdint>
 
-TEST(StaticRingQueueTest, FifoOrderingPeekFullAndEmptyBounds)
-{
+TEST(StaticRingQueueTest, FifoOrderingPeekFullAndEmptyBounds) {
     plat::container::StaticRingQueue<uint32_t, 3U> q{};
 
     EXPECT_TRUE(q.empty());
@@ -42,14 +41,12 @@ TEST(StaticRingQueueTest, FifoOrderingPeekFullAndEmptyBounds)
     EXPECT_FALSE(q.pop(val));
 }
 
-TEST(StaticRingQueueTest, MultiCycleWraparoundAndClear)
-{
+TEST(StaticRingQueueTest, MultiCycleWraparoundAndClear) {
     plat::container::StaticRingQueue<uint32_t, 4U> q{};
-    uint32_t                                       out = 0U;
+    uint32_t out = 0U;
 
     /* 连续回绕推进 50 次，验证 FIFO 顺序严格一致 */
-    for (uint32_t round = 0U; round < 25U; ++round)
-    {
+    for (uint32_t round = 0U; round < 25U; ++round) {
         const uint32_t base = round * 10U;
         ASSERT_TRUE(q.push(base + 1U));
         ASSERT_TRUE(q.push(base + 2U));
@@ -71,10 +68,9 @@ TEST(StaticRingQueueTest, MultiCycleWraparoundAndClear)
     EXPECT_FALSE(q.pop(out));
 }
 
-TEST(StaticRingQueueTest, SingleElementCapacityWorksCorrectly)
-{
+TEST(StaticRingQueueTest, SingleElementCapacityWorksCorrectly) {
     plat::container::StaticRingQueue<int32_t, 1U> q{};
-    int32_t                                       v = 0;
+    int32_t v = 0;
 
     EXPECT_TRUE(q.push(-5));
     EXPECT_TRUE(q.full());

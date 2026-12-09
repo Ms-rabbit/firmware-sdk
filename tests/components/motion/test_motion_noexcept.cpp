@@ -11,35 +11,34 @@
 namespace {
 
 class StubMotorDriver final : public sdk::motor::IMotorDriver {
-public:
+   public:
     sdk::motor::InitResult init() noexcept override { return sdk::motor::InitResult::Success; }
-    void                   poll(uint32_t) noexcept override {}
-    sdk::motor::SendResult submit(const sdk::motor::Command&) noexcept override
-    {
+    void poll(uint32_t) noexcept override {}
+    sdk::motor::SendResult submit(const sdk::motor::Command &) noexcept override {
         return sdk::motor::SendResult::Queued;
     }
-    sdk::motor::SendResult   enable() noexcept override { return sdk::motor::SendResult::Queued; }
-    sdk::motor::SendResult   disable() noexcept override { return sdk::motor::SendResult::Queued; }
-    sdk::motor::SendResult   stop() noexcept override { return sdk::motor::SendResult::Queued; }
-    sdk::motor::SendResult   clearFault() noexcept override { return sdk::motor::SendResult::Queued; }
-    bool                     readState(sdk::motor::MotorState& out) const noexcept override
-    {
-        out        = sdk::motor::MotorState{};
+    sdk::motor::SendResult enable() noexcept override { return sdk::motor::SendResult::Queued; }
+    sdk::motor::SendResult disable() noexcept override { return sdk::motor::SendResult::Queued; }
+    sdk::motor::SendResult stop() noexcept override { return sdk::motor::SendResult::Queued; }
+    sdk::motor::SendResult clearFault() noexcept override { return sdk::motor::SendResult::Queued; }
+    bool readState(sdk::motor::MotorState &out) const noexcept override {
+        out = sdk::motor::MotorState{};
         out.online = true;
         return true;
     }
-    sdk::motor::ControlState controlState() const noexcept override { return sdk::motor::ControlState::Enabled; }
-    bool                     isOnline() const noexcept override { return true; }
+    sdk::motor::ControlState controlState() const noexcept override {
+        return sdk::motor::ControlState::Enabled;
+    }
+    bool isOnline() const noexcept override { return true; }
 };
 
-} // namespace
+}  // namespace
 
-int main()
-{
+int main() {
     using namespace sdk::motion;
 
     StubMotorDriver driver{};
-    JointConfig     cfg{};
+    JointConfig cfg{};
     cfg.use_external_encoder = false;
 
     JointActuator actuator{driver, cfg};
@@ -47,9 +46,9 @@ int main()
     (void)actuator.calibrateZero();
 
     JointCommand cmd{};
-    cmd.mode          = JointMode::Position;
+    cmd.mode = JointMode::Position;
     cmd.position_urad = degToUrad(10.0f);
-    cmd.deadline_ms   = 50U;
+    cmd.deadline_ms = 50U;
     (void)actuator.target(cmd, 1U, 10U);
     actuator.tick(11U);
 

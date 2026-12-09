@@ -4,29 +4,24 @@
 */
 #include "sdk/tactile/eskin_hw.h"
 
-static void dummySelectRow(void *ctx, uint8_t row)
-{
+static void dummySelectRow(void *ctx, uint8_t row) {
     (void)ctx;
     (void)row;
 }
 
-static void dummySelectCol(void *ctx, uint8_t col)
-{
+static void dummySelectCol(void *ctx, uint8_t col) {
     (void)ctx;
     (void)col;
 }
 
-int main(void)
-{
-    const ESkinHwOps_t bad_ops  = {NULL, NULL, dummySelectCol, NULL};
+int main(void) {
+    const ESkinHwOps_t bad_ops = {NULL, NULL, dummySelectCol, NULL};
     const ESkinHwOps_t good_ops = {NULL, dummySelectRow, dummySelectCol, NULL};
 
-    if (ESkinHw_IsValid(&bad_ops))
-    {
+    if (ESkinHw_IsValid(&bad_ops)) {
         return 1;
     }
-    if (!ESkinHw_IsValid(&good_ops))
-    {
+    if (!ESkinHw_IsValid(&good_ops)) {
         return 2;
     }
     return 0;

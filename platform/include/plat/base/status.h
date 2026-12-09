@@ -16,13 +16,13 @@ extern "C" {
 
 /*! \brief 通用操作状态反馈枚举（对齐 STD-COD-EMB-001 §2.4） */
 typedef enum {
-    STATUS_OK = 0x00,           /*!< 执行成功 */
-    STATUS_ERR_PARAM = 0x01,    /*!< 非法参数 / 空指针 */
-    STATUS_ERR_TIMEOUT = 0x02,  /*!< 通信或操作超时 */
-    STATUS_ERR_BUSY = 0x03,     /*!< 资源被占用 / 状态机忙 */
+    STATUS_OK = 0x00, /*!< 执行成功 */
+    STATUS_ERR_PARAM = 0x01, /*!< 非法参数 / 空指针 */
+    STATUS_ERR_TIMEOUT = 0x02, /*!< 通信或操作超时 */
+    STATUS_ERR_BUSY = 0x03, /*!< 资源被占用 / 状态机忙 */
     STATUS_ERR_HARDWARE = 0x04, /*!< 外设无响应 / 硬件故障 */
-    STATUS_ERR_RANGE = 0x05,    /*!< 数值越界 / NaN 异常 */
-    STATUS_ERR_FAULT = 0x06     /*!< 安全保护锁存状态 */
+    STATUS_ERR_RANGE = 0x05, /*!< 数值越界 / NaN 异常 */
+    STATUS_ERR_FAULT = 0x06 /*!< 安全保护锁存状态 */
 } Status_t;
 
 /*! \brief 判断状态码是否为成功态（纯内存无副作用） */

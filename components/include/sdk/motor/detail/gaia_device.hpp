@@ -11,11 +11,11 @@ namespace sdk::motor {
 
 struct GaiaInfo1 {
     uint16_t vbus_q7{0U};
-    int16_t  angle_q7{0};
-    uint8_t  temperature{0U}; /*!< 实际温度 = temperature - 50 (°C) */
-    uint8_t  soft_ver{0U};
-    uint8_t  err_code{0U};
-    uint8_t  fsm{0U};
+    int16_t angle_q7{0};
+    uint8_t temperature{0U}; /*!< 实际温度 = temperature - 50 (°C) */
+    uint8_t soft_ver{0U};
+    uint8_t err_code{0U};
+    uint8_t fsm{0U};
 };
 
 struct GaiaInfo2 {
@@ -35,9 +35,9 @@ struct GaiaInfo3 {
 struct GaiaInfo4 {
     uint16_t protect_limit_q15{0U};
     uint16_t max_current_q15{0U};
-    uint8_t  param_ver{0U};
-    uint8_t  baud_level{0U};
-    uint8_t  lpf_level{0U};
+    uint8_t param_ver{0U};
+    uint8_t baud_level{0U};
+    uint8_t lpf_level{0U};
 };
 
 struct GaiaInfo5 {
@@ -49,10 +49,10 @@ struct GaiaInfo5 {
 
 struct GaiaInfo6 {
     uint16_t spd_limit_q15{0U};
-    uint8_t  drv_over_temp{0U};
+    uint8_t drv_over_temp{0U};
     uint16_t enc_offset{0U};
-    uint8_t  plus_t{0U};
-    uint8_t  cold_dt{0U};
+    uint8_t plus_t{0U};
+    uint8_t cold_dt{0U};
 };
 
 struct GaiaInfo7 {
@@ -83,32 +83,31 @@ struct GaiaInfo {
 namespace detail {
 
 class GaiaDevice {
-public:
+   public:
     GaiaDevice() = default;
 
     void reset() noexcept;
     void mergeFrame(uint8_t index, const uint8_t payload[8], uint32_t now_ms) noexcept;
     void checkWatchdog(uint32_t now_ms, uint32_t timeout_ms) noexcept;
 
-    const MotorState& state() const noexcept     { return state_; }
-    const GaiaInfo&   info() const noexcept      { return info_; }
-    uint8_t           moduleFsm() const noexcept { return module_fsm_; }
-    bool              online() const noexcept    { return state_.online; }
-    bool              lastRead(uint8_t& index, uint32_t& value) const noexcept
-    {
+    const MotorState &state() const noexcept { return state_; }
+    const GaiaInfo &info() const noexcept { return info_; }
+    uint8_t moduleFsm() const noexcept { return module_fsm_; }
+    bool online() const noexcept { return state_.online; }
+    bool lastRead(uint8_t &index, uint32_t &value) const noexcept {
         index = last_reg_index_;
         value = last_reg_value_;
         return has_last_read_;
     }
 
-private:
+   private:
     MotorState state_{};
-    GaiaInfo   info_{};
-    uint8_t    module_fsm_{0U};
-    uint8_t    last_reg_index_{0U};
-    uint32_t   last_reg_value_{0U};
-    bool       has_last_read_{false};
+    GaiaInfo info_{};
+    uint8_t module_fsm_{0U};
+    uint8_t last_reg_index_{0U};
+    uint32_t last_reg_value_{0U};
+    bool has_last_read_{false};
 };
 
-} // namespace detail
-} // namespace sdk::motor
+}  // namespace detail
+}  // namespace sdk::motor

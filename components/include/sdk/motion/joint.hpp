@@ -21,24 +21,24 @@
 namespace sdk::motion {
 
 class Joint final {
-public:
-    explicit Joint(const JointConfig& cfg) noexcept;
+   public:
+    explicit Joint(const JointConfig &cfg) noexcept;
 
-    Joint(const Joint&)            = delete;
-    Joint& operator=(const Joint&) = delete;
+    Joint(const Joint &) = delete;
+    Joint &operator=(const Joint &) = delete;
 
     /* =====================================================================
      * 配置与标定
      * ===================================================================== */
-    bool               setConfig(const JointConfig& cfg) noexcept;
-    const JointConfig& config() const noexcept { return cfg_; }
+    bool setConfig(const JointConfig &cfg) noexcept;
+    const JointConfig &config() const noexcept { return cfg_; }
 
-    bool   setDirection(int8_t dir) noexcept;
+    bool setDirection(int8_t dir) noexcept;
     int8_t direction() const noexcept { return cfg_.direction; }
 
     /*! \brief 将当前物理位置设为关节零位（双编码器轴需外编码器有效；纯电机轴需电机在线） */
-    bool    calibrateZeroAtCurrentPosition() noexcept;
-    bool    isCalibrated() const noexcept { return calibrated_; }
+    bool calibrateZeroAtCurrentPosition() noexcept;
+    bool isCalibrated() const noexcept { return calibrated_; }
     int32_t zeroOffsetUrad() const noexcept { return zero_offset_urad_; }
     int32_t motorJointOffsetUrad() const noexcept { return offset_motor_joint_; }
 
@@ -49,28 +49,27 @@ public:
     /* =====================================================================
      * 上行：编码器与电机融合
      * ===================================================================== */
-    JointState update(uint32_t                          now_ms,
-                      const sdk::encoder::EncoderReading& enc,
-                      const sdk::motor::MotorState&       motor) noexcept;
+    JointState update(uint32_t now_ms, const sdk::encoder::EncoderReading &enc,
+                      const sdk::motor::MotorState &motor) noexcept;
 
     /* =====================================================================
      * 下行：关节指令 -> 电机指令（含软限位/速度/力矩安全裁剪）
      * ===================================================================== */
-    bool toMotorCommand(const JointCommand& cmd, sdk::motor::Command& out) const noexcept;
+    bool toMotorCommand(const JointCommand &cmd, sdk::motor::Command &out) const noexcept;
 
-    int32_t           clampToSoftLimits(int32_t position_urad) const noexcept;
-    const JointState& state() const noexcept { return state_; }
+    int32_t clampToSoftLimits(int32_t position_urad) const noexcept;
+    const JointState &state() const noexcept { return state_; }
 
-private:
+   private:
     JointConfig cfg_{};
-    int32_t     zero_offset_urad_{0};      /*!< 外部编码器零位（编码器空间, urad） */
-    int32_t     offset_motor_joint_{0};    /*!< 电机角相对关节零位的偏置 (urad) */
-    int32_t     last_enc_urad_{0};         /*!< 最近一次有效外部编码器角 (urad) */
-    bool        calibrated_{false};        /*!< 是否已完成正式标零 */
-    bool        encoder_ever_seen_{false}; /*!< 是否收到过至少一次有效外部编码器读数 */
-    bool        motor_offset_locked_{false}; /*!< 是否已基于在线电机锁存开环基准偏置 */
-    bool        motor_seen_{false};        /*!< 是否已执行过至少一次 update() */
-    JointState  state_{};
+    int32_t zero_offset_urad_{0}; /*!< 外部编码器零位（编码器空间, urad） */
+    int32_t offset_motor_joint_{0}; /*!< 电机角相对关节零位的偏置 (urad) */
+    int32_t last_enc_urad_{0}; /*!< 最近一次有效外部编码器角 (urad) */
+    bool calibrated_{false}; /*!< 是否已完成正式标零 */
+    bool encoder_ever_seen_{false}; /*!< 是否收到过至少一次有效外部编码器读数 */
+    bool motor_offset_locked_{false}; /*!< 是否已基于在线电机锁存开环基准偏置 */
+    bool motor_seen_{false}; /*!< 是否已执行过至少一次 update() */
+    JointState state_{};
 };
 
-} // namespace sdk::motion
+}  // namespace sdk::motion

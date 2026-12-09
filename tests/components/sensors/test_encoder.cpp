@@ -7,9 +7,8 @@
 #include "fake_ma600_hw.hpp"
 #include "sdk/encoder/ma600.hpp"
 
-TEST(Ma600Test, SelfTestZeroSideEffectAndPreservesReg28HighBits)
-{
-    test::FakeMa600Hw   hw{};
+TEST(Ma600Test, SelfTestZeroSideEffectAndPreservesReg28HighBits) {
+    test::FakeMa600Hw hw{};
     sdk::encoder::Ma600 enc{test::FakeMa600Hw::kOps, &hw};
 
     ASSERT_TRUE(enc.init());
@@ -33,27 +32,25 @@ TEST(Ma600Test, SelfTestZeroSideEffectAndPreservesReg28HighBits)
     EXPECT_FALSE(enc.isOnline());
 }
 
-TEST(Ma600Test, GlitchDisconnectFilterWraparoundAndFaultThreshold)
-{
-    test::FakeMa600Hw   hw{};
+TEST(Ma600Test, GlitchDisconnectFilterWraparoundAndFaultThreshold) {
+    test::FakeMa600Hw hw{};
     sdk::encoder::Ma600 enc{test::FakeMa600Hw::kOps, &hw};
     ASSERT_TRUE(enc.init());
 
     /* 首帧建立 65000 LSB 基准，跨 0° 过零到 500 LSB (环形距离 = 1036 <= 5000) 必须放行 */
     hw.physical_angle_lsb = 65000U;
-    auto s1               = enc.readAngle();
+    auto s1 = enc.readAngle();
     ASSERT_TRUE(s1.is_valid);
     EXPECT_EQ(s1.raw_lsb, 65000U);
 
     hw.physical_angle_lsb = 500U;
-    auto s2               = enc.readAngle();
+    auto s2 = enc.readAngle();
     ASSERT_TRUE(s2.is_valid);
     EXPECT_EQ(s2.raw_lsb, 500U);
 
     /* 物理跳变超限 (> 5000) 与断线 (0x0000 / 0xFFFF) 连续 6 次触发 Fault */
     hw.physical_angle_lsb = 20000U;
-    for (uint8_t i = 0U; i < 4U; ++i)
-    {
+    for (uint8_t i = 0U; i < 4U; ++i) {
         EXPECT_FALSE(enc.readAngle().is_valid);
         EXPECT_TRUE(enc.isOnline());
     }
@@ -65,8 +62,7 @@ TEST(Ma600Test, GlitchDisconnectFilterWraparoundAndFaultThreshold)
     EXPECT_FALSE(enc.isOnline()); /* 第 6 次 > 5 进 Fault */
 }
 
-TEST(Ma600Test, PollAtZeroMsWraparoundDmaPipelineAndMultiInstance)
-{
+TEST(Ma600Test, PollAtZeroMsWraparoundDmaPipelineAndMultiInstance) {
     test::FakeMa600Hw hw1{};
     test::FakeMa600Hw hw2{};
     hw1.physical_angle_lsb = 16384U; /* 90 deg */
@@ -111,9 +107,8 @@ TEST(Ma600Test, PollAtZeroMsWraparoundDmaPipelineAndMultiInstance)
     EXPECT_NE(r1.position_urad, r2.position_urad);
 }
 
-TEST(Ma600Test, RetrySelfTestAndNonBlockingStoreBlock0)
-{
-    test::FakeMa600Hw   hw{};
+TEST(Ma600Test, RetrySelfTestAndNonBlockingStoreBlock0) {
+    test::FakeMa600Hw hw{};
     sdk::encoder::Ma600 enc{test::FakeMa600Hw::kOps, &hw, 50U};
     ASSERT_TRUE(enc.init());
 

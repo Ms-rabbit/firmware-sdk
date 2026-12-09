@@ -6,36 +6,51 @@
 #include "sdk/strain/strain_hw.h"
 #include <stdio.h>
 
-#define C_CHECK(expr)                                                               \
-    do {                                                                            \
-        if (!(expr)) {                                                              \
-            fprintf(stderr, "FAIL: %s:%d: %s\n", __FILE__, __LINE__, #expr);        \
-            return 1;                                                               \
-        }                                                                           \
+#define C_CHECK(expr)                                                        \
+    do {                                                                     \
+        if (!(expr)) {                                                       \
+            fprintf(stderr, "FAIL: %s:%d: %s\n", __FILE__, __LINE__, #expr); \
+            return 1;                                                        \
+        }                                                                    \
     } while (0)
 
-static void stubSetCs(void *ctx, bool is_high) { (void)ctx; (void)is_high; }
-static void stubDelayUs(void *ctx, uint32_t us) { (void)ctx; (void)us; }
-static bool stubTransfer(void *ctx, uint16_t tx, uint16_t *rx)
-{
+static void stubSetCs(void *ctx, bool is_high) {
+    (void)ctx;
+    (void)is_high;
+}
+static void stubDelayUs(void *ctx, uint32_t us) {
+    (void)ctx;
+    (void)us;
+}
+static bool stubTransfer(void *ctx, uint16_t tx, uint16_t *rx) {
     (void)ctx;
     (void)tx;
-    if (rx != NULL) { *rx = 1000U; }
+    if (rx != NULL) {
+        *rx = 1000U;
+    }
     return true;
 }
 
-static bool stubGetAdc(void *ctx, uint8_t ch, uint16_t *out)
-{
+static bool stubGetAdc(void *ctx, uint8_t ch, uint16_t *out) {
     (void)ctx;
     (void)ch;
-    if (out != NULL) { *out = 2048U; }
+    if (out != NULL) {
+        *out = 2048U;
+    }
     return true;
 }
-static bool stubSetDac(void *ctx, uint8_t ch, uint16_t val) { (void)ctx; (void)ch; (void)val; return true; }
-static void stubDelayMs(void *ctx, uint32_t ms) { (void)ctx; (void)ms; }
+static bool stubSetDac(void *ctx, uint8_t ch, uint16_t val) {
+    (void)ctx;
+    (void)ch;
+    (void)val;
+    return true;
+}
+static void stubDelayMs(void *ctx, uint32_t ms) {
+    (void)ctx;
+    (void)ms;
+}
 
-int main(void)
-{
+int main(void) {
     const Ma600HwOps_t ma_ops = {NULL, stubSetCs, stubDelayUs, stubTransfer, NULL, NULL};
     C_CHECK(Ma600Hw_IsValid(&ma_ops));
     C_CHECK(!Ma600Hw_IsValid(NULL));

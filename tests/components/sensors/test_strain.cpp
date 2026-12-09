@@ -7,17 +7,15 @@
 #include "fake_strain_hw.hpp"
 #include "sdk/strain/strain_bridge.hpp"
 
-TEST(StrainBridgeTest, BinaryCalibrationConvergesAndTareComputesSignedNet)
-{
-    test::FakeStrainHw            hw{};
+TEST(StrainBridgeTest, BinaryCalibrationConvergesAndTareComputesSignedNet) {
+    test::FakeStrainHw hw{};
     sdk::strain::StrainBridge<4U> bridge{test::FakeStrainHw::kOps, &hw, 5U};
 
     ASSERT_TRUE(bridge.init(true));
     EXPECT_TRUE(bridge.isAllCalibrated());
 
     /* 4 个不平衡初值通道均应通过 12 步二分调零收敛至 2048 ± 2 LSB */
-    for (uint8_t ch = 0U; ch < 4U; ++ch)
-    {
+    for (uint8_t ch = 0U; ch < 4U; ++ch) {
         sdk::strain::StrainReading r{};
         ASSERT_TRUE(bridge.readChannel(ch, r));
         EXPECT_TRUE(r.calibrated);
@@ -36,8 +34,7 @@ TEST(StrainBridgeTest, BinaryCalibrationConvergesAndTareComputesSignedNet)
     EXPECT_GT(bridge.getNet(0U), 80);
 
     /* 稳态时间常数 tau ≈ sqrt(R/Q) ≈ 37 拍，200 拍 (> 5*tau) 应收敛至目标值 ±2 LSB */
-    for (int i = 0; i < 200; ++i)
-    {
+    for (int i = 0; i < 200; ++i) {
         bridge.update();
     }
     EXPECT_NEAR(bridge.getFiltered(0U), 2248, 2);
@@ -46,17 +43,15 @@ TEST(StrainBridgeTest, BinaryCalibrationConvergesAndTareComputesSignedNet)
     bridge.tare(0U);
     EXPECT_EQ(bridge.getNet(0U), 0);
     bridge.feedRawSample(0U, 2048U);
-    for (int i = 0; i < 200; ++i)
-    {
+    for (int i = 0; i < 200; ++i) {
         bridge.update();
     }
     EXPECT_LT(bridge.getNet(0U), -190);
 }
 
-TEST(StrainBridgeTest, ErrorDiagnosisAndMultiInstanceIsolation)
-{
-    test::FakeStrainHw            hw_a{};
-    test::FakeStrainHw            hw_b{};
+TEST(StrainBridgeTest, ErrorDiagnosisAndMultiInstanceIsolation) {
+    test::FakeStrainHw hw_a{};
+    test::FakeStrainHw hw_b{};
     sdk::strain::StrainBridge<2U> bridge_a{test::FakeStrainHw::kOps, &hw_a, 1U};
     sdk::strain::StrainBridge<4U> bridge_b{test::FakeStrainHw::kOps, &hw_b, 1U};
 

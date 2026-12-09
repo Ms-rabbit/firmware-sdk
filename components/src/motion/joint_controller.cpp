@@ -9,8 +9,7 @@
 
 namespace sdk::motion {
 
-float JointController::clampFloat(float v, float lo, float hi) noexcept
-{
+float JointController::clampFloat(float v, float lo, float hi) noexcept {
     if (v < lo) {
         return lo;
     }
@@ -20,8 +19,7 @@ float JointController::clampFloat(float v, float lo, float hi) noexcept
     return v;
 }
 
-bool JointController::validateConfig(const JointControllerConfig& cfg) noexcept
-{
+bool JointController::validateConfig(const JointControllerConfig &cfg) noexcept {
     const float vals[] = {
         cfg.kp,
         cfg.ki,
@@ -40,7 +38,8 @@ bool JointController::validateConfig(const JointControllerConfig& cfg) noexcept
             return false;
         }
     }
-    if ((cfg.mode != JointControllerMode::PositionTrim) && (cfg.mode != JointControllerMode::VelocityCascade)) {
+    if ((cfg.mode != JointControllerMode::PositionTrim) &&
+        (cfg.mode != JointControllerMode::VelocityCascade)) {
         return false;
     }
     if (cfg.soft_min_deg >= cfg.soft_max_deg) {
@@ -62,53 +61,50 @@ bool JointController::validateConfig(const JointControllerConfig& cfg) noexcept
     return true;
 }
 
-bool JointController::init(const JointControllerConfig& cfg) noexcept
-{
+bool JointController::init(const JointControllerConfig &cfg) noexcept {
     if (!validateConfig(cfg)) {
         return false;
     }
-    cfg_         = cfg;
+    cfg_ = cfg;
     initialized_ = true;
     reset();
     return true;
 }
 
-bool JointController::updateConfig(const JointControllerConfig& cfg) noexcept
-{
+bool JointController::updateConfig(const JointControllerConfig &cfg) noexcept {
     if (!validateConfig(cfg)) {
         return false;
     }
     const bool mode_changed = (cfg.mode != cfg_.mode);
-    cfg_                    = cfg;
-    hold_deg_               = clampFloat(hold_deg_, cfg_.soft_min_deg, cfg_.soft_max_deg);
-    ref_deg_                = clampFloat(ref_deg_, cfg_.soft_min_deg, cfg_.soft_max_deg);
+    cfg_ = cfg;
+    hold_deg_ = clampFloat(hold_deg_, cfg_.soft_min_deg, cfg_.soft_max_deg);
+    ref_deg_ = clampFloat(ref_deg_, cfg_.soft_min_deg, cfg_.soft_max_deg);
     if (mode_changed) {
-        integral_   = 0.0f;
+        integral_ = 0.0f;
         d_filtered_ = 0.0f;
     } else {
-        const float limit =
-            (cfg_.mode == JointControllerMode::PositionTrim) ? cfg_.max_trim_deg : cfg_.max_velocity_rpm;
+        const float limit = (cfg_.mode == JointControllerMode::PositionTrim)
+                                ? cfg_.max_trim_deg
+                                : cfg_.max_velocity_rpm;
         integral_ = clampFloat(integral_, -limit, limit);
     }
     return true;
 }
 
-void JointController::reset() noexcept
-{
-    active_            = false;
-    had_target_        = false;
+void JointController::reset() noexcept {
+    active_ = false;
+    had_target_ = false;
     active_generation_ = 0U;
-    last_ms_           = 0U;
-    hold_deg_          = 0.0f;
-    ref_deg_           = 0.0f;
-    prev_fb_deg_       = 0.0f;
-    d_filtered_        = 0.0f;
-    integral_          = 0.0f;
+    last_ms_ = 0U;
+    hold_deg_ = 0.0f;
+    ref_deg_ = 0.0f;
+    prev_fb_deg_ = 0.0f;
+    d_filtered_ = 0.0f;
+    integral_ = 0.0f;
 }
 
-void JointController::step(const JointControllerInput& in, JointControllerOutput& out) noexcept
-{
-    out      = JointControllerOutput{};
+void JointController::step(const JointControllerInput &in, JointControllerOutput &out) noexcept {
+    out = JointControllerOutput{};
     out.mode = cfg_.mode;
 
     if (!initialized_ || !in.enabled) {
@@ -119,20 +115,20 @@ void JointController::step(const JointControllerInput& in, JointControllerOutput
     /* 1. 无扰切换：首次使能或代次变更时，锁存当前安全物理位为初始参考 */
     if (!active_ || (in.generation != active_generation_)) {
         const float safe_fb = clampFloat(in.feedback_deg, cfg_.soft_min_deg, cfg_.soft_max_deg);
-        hold_deg_           = safe_fb;
-        ref_deg_            = safe_fb;
-        prev_fb_deg_        = in.feedback_deg;
-        d_filtered_         = 0.0f;
-        integral_           = 0.0f;
-        had_target_         = in.has_target;
-        active_generation_  = in.generation;
-        last_ms_            = in.now_ms;
-        active_             = true;
+        hold_deg_ = safe_fb;
+        ref_deg_ = safe_fb;
+        prev_fb_deg_ = in.feedback_deg;
+        d_filtered_ = 0.0f;
+        integral_ = 0.0f;
+        had_target_ = in.has_target;
+        active_generation_ = in.generation;
+        last_ms_ = in.now_ms;
+        active_ = true;
     }
 
     /* 2. 确定性采样步长 dt（32 位时间戳回绕安全） */
     uint32_t dt_ms = plat::base::elapsedSince(in.now_ms, last_ms_);
-    last_ms_       = in.now_ms;
+    last_ms_ = in.now_ms;
 
     const bool skip_dyn = (dt_ms == 0U);
     if (dt_ms > cfg_.max_dt_ms) {
@@ -149,17 +145,17 @@ void JointController::step(const JointControllerInput& in, JointControllerOutput
     /* 4. 期望目标软限位与轨迹斜率平滑 */
     float raw_goal = in.has_target ? in.target_deg : hold_deg_;
     if (raw_goal < cfg_.soft_min_deg) {
-        raw_goal              = cfg_.soft_min_deg;
+        raw_goal = cfg_.soft_min_deg;
         out.soft_limit_active = true;
     } else if (raw_goal > cfg_.soft_max_deg) {
-        raw_goal              = cfg_.soft_max_deg;
+        raw_goal = cfg_.soft_max_deg;
         out.soft_limit_active = true;
     }
 
     if (cfg_.max_slew_deg_per_s > 0.0f) {
         if (dt_s > 0.0f) {
             const float max_step = cfg_.max_slew_deg_per_s * dt_s;
-            const float diff     = raw_goal - ref_deg_;
+            const float diff = raw_goal - ref_deg_;
             if (diff > max_step) {
                 ref_deg_ += max_step;
             } else if (diff < -max_step) {
@@ -175,10 +171,10 @@ void JointController::step(const JointControllerInput& in, JointControllerOutput
 
     /* 5. 未标定或反馈无效：执行开环直通策略（清零积分/微分，不做闭环修正） */
     if (!in.feedback_valid || !in.is_calibrated) {
-        integral_       = 0.0f;
-        d_filtered_     = 0.0f;
-        prev_fb_deg_    = in.feedback_deg;
-        out.open_loop   = true;
+        integral_ = 0.0f;
+        d_filtered_ = 0.0f;
+        prev_fb_deg_ = in.feedback_deg;
+        out.open_loop = true;
         out.should_emit = true;
         if (cfg_.mode == JointControllerMode::PositionTrim) {
             out.target_pos_deg = ref_deg_;
@@ -190,7 +186,7 @@ void JointController::step(const JointControllerInput& in, JointControllerOutput
 
     /* 6. 外环闭环 PID（微分先行 + 死区 + 过流积分冻结 + 条件抗饱和） */
     const float error = ref_deg_ - in.feedback_deg;
-    out.error_deg     = error;
+    out.error_deg = error;
 
     if (!skip_dyn && (dt_s > 0.0f)) {
         const float d_meas = -(in.feedback_deg - prev_fb_deg_) / dt_s;
@@ -199,16 +195,17 @@ void JointController::step(const JointControllerInput& in, JointControllerOutput
     prev_fb_deg_ = in.feedback_deg;
 
     const float eff_error = (std::fabs(error) <= cfg_.deadband_deg) ? 0.0f : error;
-    const float p_term    = cfg_.kp * eff_error;
-    const float d_term    = cfg_.kd * d_filtered_;
+    const float p_term = cfg_.kp * eff_error;
+    const float d_term = cfg_.kd * d_filtered_;
 
-    const float limit =
-        (cfg_.mode == JointControllerMode::PositionTrim) ? cfg_.max_trim_deg : cfg_.max_velocity_rpm;
+    const float limit = (cfg_.mode == JointControllerMode::PositionTrim) ? cfg_.max_trim_deg
+                                                                         : cfg_.max_velocity_rpm;
     const float raw_unsat = p_term + integral_ + d_term;
-    const bool  saturated = (raw_unsat > limit) || (raw_unsat < -limit);
-    const bool  unwinding =
+    const bool saturated = (raw_unsat > limit) || (raw_unsat < -limit);
+    const bool unwinding =
         ((raw_unsat > limit) && (eff_error < 0.0f)) || ((raw_unsat < -limit) && (eff_error > 0.0f));
-    const bool over_cur = (cfg_.current_limit_ma > 0.0f) && (std::fabs(in.current_ma) >= cfg_.current_limit_ma);
+    const bool over_cur =
+        (cfg_.current_limit_ma > 0.0f) && (std::fabs(in.current_ma) >= cfg_.current_limit_ma);
 
     out.current_limited = over_cur;
 
@@ -219,10 +216,10 @@ void JointController::step(const JointControllerInput& in, JointControllerOutput
 
     const float pid_out = clampFloat(p_term + integral_ + d_term, -limit, limit);
 
-    out.p_term      = p_term;
-    out.i_term      = integral_;
-    out.d_term      = d_term;
-    out.open_loop   = false;
+    out.p_term = p_term;
+    out.i_term = integral_;
+    out.d_term = d_term;
+    out.open_loop = false;
     out.should_emit = true;
 
     if (cfg_.mode == JointControllerMode::PositionTrim) {
@@ -232,4 +229,4 @@ void JointController::step(const JointControllerInput& in, JointControllerOutput
     }
 }
 
-} // namespace sdk::motion
+}  // namespace sdk::motion

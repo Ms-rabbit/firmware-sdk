@@ -20,24 +20,22 @@ template <typename T>
 class SeqLock final {
     static_assert(std::is_trivially_copyable_v<T>, "SeqLock<T> requires a trivially copyable type");
 
-public:
+   public:
     static constexpr uint8_t kMaxReadRetries = 8U;
 
-    SeqLock() noexcept                 = default;
-    SeqLock(const SeqLock&)            = delete;
-    SeqLock& operator=(const SeqLock&) = delete;
+    SeqLock() noexcept = default;
+    SeqLock(const SeqLock &) = delete;
+    SeqLock &operator=(const SeqLock &) = delete;
 
     /*! \brief 复位序列号与内部快照为默认值（初始化阶段调用） */
-    void reset() noexcept
-    {
+    void reset() noexcept {
         CriticalGuard guard;
         seq_.store(0U, std::memory_order_relaxed);
         storage_ = T{};
     }
 
     /*! \brief 单写者原子发布完整快照 */
-    void publish(const T& value) noexcept
-    {
+    void publish(const T &value) noexcept {
         const uint32_t s = seq_.load(std::memory_order_relaxed);
         seq_.store(s + 1U, std::memory_order_release);
         std::atomic_thread_fence(std::memory_order_release);
@@ -46,11 +44,9 @@ public:
     }
 
     /*! \brief 单次无锁尝试读取一致快照（成功返回 true；并发写入冲突返回 false） */
-    bool tryRead(T& out_value) const noexcept
-    {
+    bool tryRead(T &out_value) const noexcept {
         const uint32_t s1 = seq_.load(std::memory_order_acquire);
-        if ((s1 & 1U) != 0U)
-        {
+        if ((s1 & 1U) != 0U) {
             return false;
         }
         std::memcpy(&out_value, &storage_, sizeof(T));
@@ -60,12 +56,9 @@ public:
     }
 
     /*! \brief 读者无锁读取一致快照（连续冲突超过 kMaxReadRetries 后退避至短临界区兜底） */
-    void read(T& out_value) const noexcept
-    {
-        for (uint8_t attempt = 0U; attempt < kMaxReadRetries; ++attempt)
-        {
-            if (tryRead(out_value))
-            {
+    void read(T &out_value) const noexcept {
+        for (uint8_t attempt = 0U; attempt < kMaxReadRetries; ++attempt) {
+            if (tryRead(out_value)) {
                 return;
             }
         }
@@ -74,9 +67,9 @@ public:
         std::memcpy(&out_value, &storage_, sizeof(T));
     }
 
-private:
+   private:
     std::atomic<uint32_t> seq_{0U};
-    T                     storage_{};
+    T storage_{};
 };
 
-} // namespace plat::sync
+}  // namespace plat::sync

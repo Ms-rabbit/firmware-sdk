@@ -15,10 +15,9 @@
 /* =========================================================================
  * 1. CanBus (纯 C11) 测试
  * ========================================================================= */
-TEST(CanBusTest, InitFilterTxTimeoutHardClearAndBusOffRecovery)
-{
+TEST(CanBusTest, InitFilterTxTimeoutHardClearAndBusOffRecovery) {
     test::FakeCanHw hw{};
-    CanBus_t        bus{};
+    CanBus_t bus{};
     CanBus_Config_t cfg{&test::FakeCanHw::kOps, &hw};
 
     /* 时钟为 0 拒绝初始化 */
@@ -35,13 +34,13 @@ TEST(CanBusTest, InitFilterTxTimeoutHardClearAndBusOffRecovery)
     hw.injectRx(f_remote, false, true);
 
     CanBusFrame_t f_data{};
-    f_data.id  = 0x12345U;
+    f_data.id = 0x12345U;
     f_data.len = 8U;
     f_data.dlc = 8U;
     f_data.ext = 1U;
     hw.injectRx(f_data, true, false);
 
-    CanBusFrame_t  rx{};
+    CanBusFrame_t rx{};
     CanBus_Stats_t st{};
     EXPECT_FALSE(CanBus_PollRx(&bus, &rx));
     CanBus_GetStats(&bus, &st);
@@ -64,7 +63,7 @@ TEST(CanBusTest, InitFilterTxTimeoutHardClearAndBusOffRecovery)
 
     /* 两阶段超时防死锁 + 32 位时间戳回绕安全 */
     hw.suppress_abort_complete = true;
-    const uint32_t t0          = 0xFFFFFFF0U;
+    const uint32_t t0 = 0xFFFFFFF0U;
     ASSERT_TRUE(CanBus_SubmitTx(&bus, &f_data, t0, 20U));
     EXPECT_EQ(CanBus_Step(&bus, t0 + 19U).tx, CAN_BUS_TX_EVENT_NONE);
     EXPECT_EQ(CanBus_Step(&bus, t0 + 20U).tx, CAN_BUS_TX_EVENT_NONE); /* 软 Abort (跨回绕点) */
@@ -72,19 +71,20 @@ TEST(CanBusTest, InitFilterTxTimeoutHardClearAndBusOffRecovery)
     CanBus_GetStats(&bus, &st);
     EXPECT_EQ(st.tx_timeout_count, 1U);
     EXPECT_EQ(CanBus_Step(&bus, t0 + 119U).tx, CAN_BUS_TX_EVENT_NONE);
-    EXPECT_EQ(CanBus_Step(&bus, t0 + 120U).tx, CAN_BUS_TX_EVENT_FAILED); /* 20 + 100ms 宽限期满硬清 */
+    EXPECT_EQ(CanBus_Step(&bus, t0 + 120U).tx,
+              CAN_BUS_TX_EVENT_FAILED); /* 20 + 100ms 宽限期满硬清 */
     EXPECT_FALSE(CanBus_IsTxBusy(&bus));
     hw.suppress_abort_complete = false;
 
     /* Bus-Off 边沿进入中止在途帧 + 恢复时重挂接收邮箱 */
     ASSERT_TRUE(CanBus_SubmitTx(&bus, &f_data, 300U, 50U));
-    hw.bus_off       = true;
+    hw.bus_off = true;
     const auto e_off = CanBus_Step(&bus, 305U);
     EXPECT_EQ(e_off.bus, CAN_BUS_EDGE_ENTERED_BUS_OFF);
     EXPECT_EQ(e_off.tx, CAN_BUS_TX_EVENT_FAILED);
     EXPECT_FALSE(CanBus_IsTxBusy(&bus));
 
-    hw.bus_off                = false;
+    hw.bus_off = false;
     const uint32_t arm_before = hw.arm_rx_calls;
     EXPECT_EQ(CanBus_Step(&bus, 310U).bus, CAN_BUS_EDGE_RECOVERED);
     EXPECT_GT(hw.arm_rx_calls, arm_before);
@@ -93,10 +93,9 @@ TEST(CanBusTest, InitFilterTxTimeoutHardClearAndBusOffRecovery)
 /* =========================================================================
  * 2. UartBus (零 OS 依赖纯 C11) 测试
  * ========================================================================= */
-TEST(UartBusTest, TxStateMachineChainedCallbackAndWireShifting)
-{
+TEST(UartBusTest, TxStateMachineChainedCallbackAndWireShifting) {
     test::FakeUartHw hw{};
-    UartBus_t        bus{};
+    UartBus_t bus{};
     UartBus_Config_t cfg{&test::FakeUartHw::kOps, &hw, 500000U, true};
 
     ASSERT_EQ(UartBus_Init(&bus, &cfg), UART_BUS_OK);
@@ -107,12 +106,10 @@ TEST(UartBusTest, TxStateMachineChainedCallbackAndWireShifting)
 
     uint32_t tx_cb_hits = 0U;
     UartBus_RegisterTxCallback(
-        &bus,
-        [](void* ctx) { (*static_cast<uint32_t*>(ctx))++; },
-        &tx_cb_hits);
+        &bus, [](void *ctx) { (*static_cast<uint32_t *>(ctx))++; }, &tx_cb_hits);
 
     const uint8_t frame[5] = {0x01U, 0x02U, 0x03U, 0x04U, 0x05U};
-    hw.wire_tx_complete    = false;
+    hw.wire_tx_complete = false;
 
     ASSERT_EQ(UartBus_TransmitAsync(&bus, frame, sizeof(frame)), UART_BUS_OK);
     EXPECT_EQ(UartBus_GetTxState(&bus), UART_BUS_TX_STATE_DMA_BUSY);
@@ -135,19 +132,16 @@ TEST(UartBusTest, TxStateMachineChainedCallbackAndWireShifting)
     EXPECT_EQ(UartBus_GetTxState(&bus), UART_BUS_TX_STATE_IDLE);
 }
 
-TEST(UartBusTest, RxDmaWraparoundOverflowAndFlush)
-{
+TEST(UartBusTest, RxDmaWraparoundOverflowAndFlush) {
     test::FakeUartHw hw{};
-    UartBus_t        bus{};
+    UartBus_t bus{};
     UartBus_Config_t cfg{&test::FakeUartHw::kOps, &hw, 500000U, true};
     ASSERT_EQ(UartBus_Init(&bus, &cfg), UART_BUS_OK);
     ASSERT_EQ(UartBus_Start(&bus), UART_BUS_OK);
 
     size_t notify_total = 0U;
     UartBus_RegisterRxNotifyCallback(
-        &bus,
-        [](void* ctx, size_t n) { (*static_cast<size_t*>(ctx)) += n; },
-        &notify_total);
+        &bus, [](void *ctx, size_t n) { (*static_cast<size_t *>(ctx)) += n; }, &notify_total);
 
     /* 1. 制造 DMA 缓冲区跨 256 字节边界回绕接收 (先喂 240B 并读走，再喂 32B 跨尾回绕) */
     std::vector<uint8_t> chunk1(240U, 0xAAU);
@@ -155,15 +149,14 @@ TEST(UartBusTest, RxDmaWraparoundOverflowAndFlush)
     UartBus_OnRxIdle_ISR(&bus, 100U);
     EXPECT_EQ(UartBus_GetRxState(&bus), UART_BUS_RX_STATE_HAVE_DATA);
 
-    uint8_t  out[256]{};
+    uint8_t out[256]{};
     uint32_t ts = 0U;
     EXPECT_EQ(UartBus_ReadStreamTimed(&bus, out, &ts, sizeof(out)), 240U);
     EXPECT_EQ(ts, 100U);
     EXPECT_EQ(UartBus_GetRxState(&bus), UART_BUS_RX_STATE_EMPTY);
 
     uint8_t chunk2[32]{};
-    for (uint8_t i = 0U; i < 32U; ++i)
-    {
+    for (uint8_t i = 0U; i < 32U; ++i) {
         chunk2[i] = static_cast<uint8_t>(i + 1U);
     }
     hw.injectDmaRx(chunk2, 32U);

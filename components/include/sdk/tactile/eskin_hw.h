@@ -34,8 +34,7 @@ typedef struct {
 } ESkinHwOps_t;
 
 /*! \brief 校验电子皮肤硬件操作表必填回调是否完备 */
-static inline bool ESkinHw_IsValid(const ESkinHwOps_t *ops)
-{
+static inline bool ESkinHw_IsValid(const ESkinHwOps_t *ops) {
     return (ops != NULL) && (ops->select_row != NULL) && (ops->select_col != NULL);
 }
 

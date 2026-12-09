@@ -32,11 +32,8 @@ typedef struct {
 } StrainHwOps_t;
 
 /*! \brief 校验应变片硬件操作表必填回调是否完备 */
-static inline bool StrainHw_IsValid(const StrainHwOps_t *ops)
-{
-    return (ops != NULL) &&
-           (ops->get_raw_adc != NULL) &&
-           (ops->set_dac_bias != NULL) &&
+static inline bool StrainHw_IsValid(const StrainHwOps_t *ops) {
+    return (ops != NULL) && (ops->get_raw_adc != NULL) && (ops->set_dac_bias != NULL) &&
            (ops->delay_ms != NULL);
 }
 
