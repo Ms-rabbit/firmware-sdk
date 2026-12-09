@@ -6,6 +6,7 @@
 # ==============================================================================
 Language: Cpp
 BasedOnStyle: Google
+Standard: c++17
 
 # --- 1. Google 风格基底 + 嵌入式可读性 ---
 UseTab: Never
@@ -29,4 +30,5 @@ IndentCaseLabels: true
 # --- 3. 嵌入式防误伤红线 ---
 SortIncludes: Never
 ReflowComments: false
+AlignTrailingComments: false
 AlignConsecutiveMacros: Consecutive

@@ -9,6 +9,7 @@
 #include "plat/sync/snapshot_slot.hpp"
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <thread>
 
@@ -70,6 +71,10 @@ TEST(SeqLockTest, PublishReadAndResetSemantics)
 
 TEST(SeqLockTest, ConcurrentSingleWriterMultiReaderNeverTears)
 {
+#if defined(__GLIBCXX__) && !defined(_GLIBCXX_HAS_GTHREADS)
+    GTEST_SKIP()
+        << "std::thread unavailable on legacy MinGW win32 thread model (use posix or GCC 13+ UCRT)";
+#else
     plat::sync::SeqLock<TelemetryFrame> lock{};
     lock.publish(TelemetryFrame{0U, 0U, ~0U});
 
@@ -97,20 +102,28 @@ TEST(SeqLockTest, ConcurrentSingleWriterMultiReaderNeverTears)
     std::thread r1(reader_fn);
     std::thread r2(reader_fn);
 
-    /* 等待 2 个读者线程均启动就绪后再开始高频写入，避免 0ms 跑完造成假测试 */
-    while (ready_readers.load(std::memory_order_acquire) < 2U)
+    /* 等待 2 个读者线程均启动就绪后再开始高频写入，并设置 5 秒超时上限防止挂死 CI */
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while ((ready_readers.load(std::memory_order_acquire) < 2U) &&
+           (std::chrono::steady_clock::now() < deadline))
     {
         std::this_thread::yield();
     }
+    const uint32_t ready_count = ready_readers.load(std::memory_order_acquire);
 
-    for (uint32_t i = 1U; i <= 50000U; ++i)
+    if (ready_count == 2U)
     {
-        lock.publish(TelemetryFrame{i, i * 3U, ~i});
+        for (uint32_t i = 1U; i <= 50000U; ++i)
+        {
+            lock.publish(TelemetryFrame{i, i * 3U, ~i});
+        }
     }
 
     done.store(true, std::memory_order_relaxed);
     r1.join();
     r2.join();
+
+    ASSERT_EQ(ready_count, 2U) << "Timed out waiting for reader threads to start";
 
     EXPECT_EQ(torn_reads.load(), 0U);
     EXPECT_GT(valid_reads.load(), 0U);
@@ -120,6 +133,7 @@ TEST(SeqLockTest, ConcurrentSingleWriterMultiReaderNeverTears)
     EXPECT_EQ(final_snap.a, 50000U);
     EXPECT_EQ(final_snap.b, 150000U);
     EXPECT_EQ(final_snap.c, ~50000U);
+#endif
 }
 
 TEST(SnapshotSlotTest, ValidFlagPublishOverwriteAndReset)

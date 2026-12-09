@@ -20,7 +20,9 @@ flowchart TD
 
 ## 二、一键构建与验证（PC 单测 / 端到端示例 / ARM 交叉编译）
 
-### 1. PC 宿主机单测与端到端示例（MinGW GCC + GoogleTest）
+### 1. PC 宿主机单测与端到端示例（MinGW-w64 GCC + GoogleTest）
+
+> **Windows 工具链前置要求**：推荐 **MinGW-w64 `posix` 线程模型** 或 **GCC 13+ UCRT 版**（老版 MinGW GCC 8.x `win32` 线程模型不含 `std::thread`，并发单测将自动跳过）。可通过 `g++ -v 2>&1 | Select-String "Thread model"` 确认。
 
 仓库自带离线 `third_party/googletest`（仅在非交叉编译且 `SDK_BUILD_TESTS=ON` 时参与 PC 编译，对 MCU 交叉编译零影响）：
 
