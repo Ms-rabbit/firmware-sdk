@@ -266,6 +266,19 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 add_test(NAME sdk.periph.hw_c11_compat COMMAND test_new_hw_c)
 
+add_executable(test_new_periphs_noexcept
+    components/periph/test_new_periphs_noexcept.cpp
+)
+target_link_libraries(test_new_periphs_noexcept
+    PRIVATE
+        sdk::encoder
+        sdk::motor
+        sdk::temperature
+        sdk::periph
+        sdk_internal_warnings
+)
+add_test(NAME sdk.periph.cxx17_noexcept COMMAND test_new_periphs_noexcept)
+
 add_executable(test_new_periphs
     components/periph/test_new_periphs.cpp
 )
