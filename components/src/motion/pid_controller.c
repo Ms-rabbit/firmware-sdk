@@ -12,6 +12,7 @@
 #include <math.h>
 #include <stddef.h>
 
+/*! \brief 按给定周期将差值归一化到 [-period/2, +period/2)（period <= 0 时原样返回） */
 static float pid_wrapDelta(float delta, float period) {
     if (period <= 0.0f) {
         return delta;
@@ -24,6 +25,7 @@ static float pid_wrapDelta(float delta, float period) {
     return wrapped - half;
 }
 
+/*! \brief 复位 PID 内部积分/微分与首帧同步标志 */
 Status_t Sdk_Pid_Init(Sdk_PidController_t *pid) {
     if (pid == NULL) {
         return STATUS_ERR_PARAM;
@@ -38,6 +40,7 @@ Status_t Sdk_Pid_Init(Sdk_PidController_t *pid) {
     return STATUS_OK;
 }
 
+/*! \brief 执行单步带首帧防微分尖峰、任意周期过零与防 NaN 保护的 PID 计算 */
 Status_t Sdk_Pid_Update(Sdk_PidController_t *pid, float setpoint, float measurement,
                         float *out_cmd) {
     if (pid == NULL || out_cmd == NULL) {

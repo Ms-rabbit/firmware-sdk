@@ -1,3 +1,7 @@
+/*!
+    \file       ntc_sensor.cpp
+    \brief      通用 NTC 温度传感器驱动实现（双分压拓扑、可选 1D 卡尔曼与三级热保护）
+*/
 #include "sdk/temperature/ntc_sensor.hpp"
 #include <cmath>
 
@@ -8,6 +12,7 @@ constexpr float kKelvinOffset = 273.15f;
 constexpr float kNominalTempK = 298.15f; /* 25.0 °C */
 }  // namespace
 
+/*! \brief 校验硬件表与分压参数并初始化滤波及热保护状态 */
 bool NtcSensor::init() noexcept {
     if (!TempHw_IsValid(&hw_) || cfg_.adc_max == 0U || cfg_.beta_k <= 0.0f ||
         cfg_.r_series_ohm <= 0.0f || cfg_.r_nominal_ohm <= 0.0f) {
@@ -30,6 +35,7 @@ bool NtcSensor::init() noexcept {
     return true;
 }
 
+/*! \brief 在线更新 1D 卡尔曼滤波噪声参数 Q/R */
 void NtcSensor::setKalmanNoise(float q, float r) noexcept {
     if (q > 0.0f && std::isfinite(q)) {
         cfg_.kalman_q = q;
@@ -39,6 +45,7 @@ void NtcSensor::setKalmanNoise(float q, float r) noexcept {
     }
 }
 
+/*! \brief 读取一次底层 ADC 原始值并更新温度与热保护等级 */
 bool NtcSensor::sample() noexcept {
     if (!initialized_) {
         return false;
@@ -54,6 +61,7 @@ bool NtcSensor::sample() noexcept {
     return valid_;
 }
 
+/*! \brief 根据原始 ADC 数值执行可选卡尔曼滤波、B 值换算与热保护评估 */
 float NtcSensor::updateFromRawAdc(uint16_t raw_adc) noexcept {
     if (raw_adc == 0U || raw_adc >= cfg_.adc_max) {
         valid_ = false;
@@ -84,6 +92,7 @@ float NtcSensor::updateFromRawAdc(uint16_t raw_adc) noexcept {
     return x_;
 }
 
+/*! \brief 按分压拓扑（NtcToGnd / NtcToVcc）与 Steinhart-Hart B 值公式换算摄氏温度 */
 float NtcSensor::convertRawToDegC(float adc_val) const noexcept {
     const float max_f = static_cast<float>(cfg_.adc_max);
     if (adc_val <= 1.0f || adc_val >= (max_f - 1.0f)) {
@@ -105,6 +114,7 @@ float NtcSensor::convertRawToDegC(float adc_val) const noexcept {
     return (1.0f / inv_t) - kKelvinOffset;
 }
 
+/*! \brief 基于回差迟滞更新 Normal / Warn / Derate / Cutoff 三级热保护等级 */
 void NtcSensor::updateThermalLevel(float temp_c) noexcept {
     const float h = (cfg_.hysteresis_deg_c > 0.0f) ? cfg_.hysteresis_deg_c : 0.0f;
 

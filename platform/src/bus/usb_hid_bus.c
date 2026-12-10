@@ -6,10 +6,12 @@
 
 #include <string.h>
 
+/*! \brief 计算环形队列下一个槽位索引 */
 static size_t usbhid_nextSlot(size_t idx, size_t slot_count) {
     return (idx + 1U) % slot_count;
 }
 
+/*! \brief 校验配置与调用方静态缓冲，初始化 USB CustomHID 逻辑总线 */
 Status_t UsbHidBus_Init(UsbHidBus_t *p_bus, const UsbHidBus_Config_t *p_cfg) {
     if ((p_bus == NULL) || (p_cfg == NULL) || !UsbHidHw_IsValid(p_cfg->hw_ops) ||
         (p_cfg->report_size == 0U) || (p_cfg->rx_storage_buf == NULL) ||
@@ -26,6 +28,7 @@ Status_t UsbHidBus_Init(UsbHidBus_t *p_bus, const UsbHidBus_Config_t *p_cfg) {
     return STATUS_OK;
 }
 
+/*! \brief 安全启停门控后清零游标并以 Release 屏障启动收发 */
 Status_t UsbHidBus_Start(UsbHidBus_t *p_bus) {
     if ((p_bus == NULL) || (__atomic_load_n(&p_bus->is_initialized, __ATOMIC_ACQUIRE) == 0U)) {
         return STATUS_ERR_PARAM;
@@ -39,6 +42,7 @@ Status_t UsbHidBus_Start(UsbHidBus_t *p_bus) {
     return STATUS_OK;
 }
 
+/*! \brief 停止总线，阻止后续发送并忽略新到达的 ISR 报文 */
 Status_t UsbHidBus_Stop(UsbHidBus_t *p_bus) {
     if ((p_bus == NULL) || (__atomic_load_n(&p_bus->is_initialized, __ATOMIC_ACQUIRE) == 0U)) {
         return STATUS_ERR_PARAM;
@@ -47,15 +51,18 @@ Status_t UsbHidBus_Stop(UsbHidBus_t *p_bus) {
     return STATUS_OK;
 }
 
+/*! \brief 原子查询总线是否已完成初始化 */
 bool UsbHidBus_IsInitialized(const UsbHidBus_t *p_bus) {
     return (p_bus != NULL) && (__atomic_load_n(&p_bus->is_initialized, __ATOMIC_ACQUIRE) != 0U);
 }
 
+/*! \brief 原子查询总线是否已初始化且处于运行就绪态 */
 bool UsbHidBus_IsReady(const UsbHidBus_t *p_bus) {
     return (p_bus != NULL) && (__atomic_load_n(&p_bus->is_initialized, __ATOMIC_ACQUIRE) != 0U) &&
            (__atomic_load_n(&p_bus->is_started, __ATOMIC_ACQUIRE) != 0U);
 }
 
+/*! \brief 非阻塞发送一包 HID Report 并原子更新发送/忙/错误统计 */
 Status_t UsbHidBus_Transmit(UsbHidBus_t *p_bus, const uint8_t *p_data, uint16_t len) {
     if ((p_bus == NULL) || (p_data == NULL) || (len == 0U) || !UsbHidBus_IsReady(p_bus) ||
         (len > p_bus->config.report_size)) {
@@ -78,6 +85,7 @@ Status_t UsbHidBus_Transmit(UsbHidBus_t *p_bus, const uint8_t *p_data, uint16_t 
     return STATUS_OK;
 }
 
+/*! \brief 消费者侧以 Acquire/Release 屏障从 SPSC 环形队列弹出一包 HID Report */
 bool UsbHidBus_Receive(UsbHidBus_t *p_bus, uint8_t *p_out_data, uint16_t max_len,
                        uint16_t *p_out_len, uint32_t *p_out_timestamp_ms) {
     if ((p_bus == NULL) || (p_out_data == NULL) || (max_len == 0U) ||
@@ -109,6 +117,7 @@ bool UsbHidBus_Receive(UsbHidBus_t *p_bus, uint8_t *p_out_data, uint16_t max_len
     return true;
 }
 
+/*! \brief 原子计算当前接收环形队列中的待读报文数 */
 size_t UsbHidBus_GetRxPendingCount(const UsbHidBus_t *p_bus) {
     if ((p_bus == NULL) || !UsbHidBus_IsInitialized(p_bus)) {
         return 0U;
@@ -119,6 +128,7 @@ size_t UsbHidBus_GetRxPendingCount(const UsbHidBus_t *p_bus) {
     return (head >= tail) ? (head - tail) : (cap - (tail - head));
 }
 
+/*! \brief 消费者侧清空接收队列中全部未读报文 */
 void UsbHidBus_FlushRx(UsbHidBus_t *p_bus) {
     if ((p_bus == NULL) || !UsbHidBus_IsInitialized(p_bus)) {
         return;
@@ -127,6 +137,7 @@ void UsbHidBus_FlushRx(UsbHidBus_t *p_bus) {
     __atomic_store_n(&p_bus->rx_tail, head, __ATOMIC_RELEASE);
 }
 
+/*! \brief 以 Release 屏障绑定或解绑 USB OUT 接收通知回调 */
 void UsbHidBus_BindRxNotify(UsbHidBus_t *p_bus, UsbHidBus_RxNotifyCallback_t cb, void *user_ctx) {
     if ((p_bus == NULL) || !UsbHidBus_IsInitialized(p_bus)) {
         return;
@@ -135,6 +146,7 @@ void UsbHidBus_BindRxNotify(UsbHidBus_t *p_bus, UsbHidBus_RxNotifyCallback_t cb,
     __atomic_store_n(&p_bus->rx_notify_cb, cb, __ATOMIC_RELEASE);
 }
 
+/*! \brief 原子读取总线收发/忙/溢出统计快照 */
 void UsbHidBus_GetStats(const UsbHidBus_t *p_bus, UsbHidBus_Stats_t *p_out_stats) {
     if ((p_bus == NULL) || (p_out_stats == NULL) || !UsbHidBus_IsInitialized(p_bus)) {
         return;
@@ -152,6 +164,7 @@ void UsbHidBus_GetStats(const UsbHidBus_t *p_bus, UsbHidBus_Stats_t *p_out_stats
         __atomic_load_n(&p_bus->stats.rx_overflow_dropped, __ATOMIC_RELAXED);
 }
 
+/*! \brief 逐字段原子清零统计计数器，消除与 ISR 的数据竞争 */
 void UsbHidBus_ResetStats(UsbHidBus_t *p_bus) {
     if ((p_bus == NULL) || !UsbHidBus_IsInitialized(p_bus)) {
         return;
@@ -165,6 +178,7 @@ void UsbHidBus_ResetStats(UsbHidBus_t *p_bus) {
     __atomic_store_n(&p_bus->stats.rx_overflow_dropped, 0U, __ATOMIC_RELAXED);
 }
 
+/*! \brief USB OUT 中断入口：拷贝报文入 SPSC 环形队列并触发可选通知回调 */
 void UsbHidBus_OnRxReport_ISR(UsbHidBus_t *p_bus, const uint8_t *p_report, uint16_t len,
                               uint32_t now_ms) {
     if ((p_bus == NULL) || (p_report == NULL) || (len == 0U) ||

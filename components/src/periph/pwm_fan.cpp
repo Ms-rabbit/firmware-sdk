@@ -1,8 +1,13 @@
+/*!
+    \file       pwm_fan.cpp
+    \brief      PWM 散热风扇/水泵多实例控制器实现（支持 0 占空比停转与迟滞温控）
+*/
 #include "sdk/periph/pwm_fan.hpp"
 #include <cmath>
 
 namespace sdk::periph {
 
+/*! \brief 校验硬件表与配置参数，设置初始停转或最低起转占空比 */
 bool PwmFan::init() noexcept {
     if (!PwmFanHw_IsValid(&hw_) || cfg_.min_duty_permille > cfg_.max_duty_permille ||
         cfg_.max_duty_permille > 1000U || !std::isfinite(cfg_.hysteresis_deg_c) ||
@@ -25,6 +30,7 @@ bool PwmFan::init() noexcept {
     return true;
 }
 
+/*! \brief 立即将占空比清零停转并复位温控迟滞状态 */
 void PwmFan::stop() noexcept {
     if (!initialized_) {
         return;
@@ -34,6 +40,7 @@ void PwmFan::stop() noexcept {
     hw_.set_duty_permille(ctx_, 0U);
 }
 
+/*! \brief 下发占空比千分比（0 停转，非零按 [min_duty, max_duty] 钳位） */
 void PwmFan::setDutyPermille(uint16_t permille) noexcept {
     if (!initialized_) {
         return;
@@ -51,6 +58,7 @@ void PwmFan::setDutyPermille(uint16_t permille) noexcept {
     hw_.set_duty_permille(ctx_, duty_permille_);
 }
 
+/*! \brief 按最高温度与迟滞回差线性调节风扇占空比（NaN 兜底满速） */
 uint16_t PwmFan::updateByTemperature(float max_temp_deg_c) noexcept {
     if (!initialized_) {
         return 0U;

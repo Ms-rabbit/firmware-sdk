@@ -1,7 +1,12 @@
+/*!
+    \file       rgb_led.cpp
+    \brief      三色状态指示灯多实例驱动实现
+*/
 #include "sdk/periph/rgb_led.hpp"
 
 namespace sdk::periph {
 
+/*! \brief 将语义颜色枚举映射为 R/G/B 三通道开关并写入底层硬件 */
 bool RgbLed::setColor(RgbColor color) noexcept {
     if (!RgbLedHw_IsValid(&hw_)) {
         return false;

@@ -1,3 +1,7 @@
+/*!
+    \file       kth7823.cpp
+    \brief      KTH7823 16-bit SPI 磁编码器驱动实现（含上电/运行断线消抖与跳变滤除）
+*/
 #include "sdk/encoder/kth7823.hpp"
 
 namespace sdk::encoder {
@@ -14,6 +18,7 @@ uint16_t absWrapDelta16(uint16_t a, uint16_t b) noexcept {
 
 }  // namespace
 
+/*! \brief 校验硬件表并初始化 KTH7823 实例状态 */
 bool Kth7823::init() noexcept {
     if (!Kth7823Hw_IsValid(&hw_)) {
         initialized_ = false;
@@ -38,6 +43,7 @@ bool Kth7823::init() noexcept {
     return true;
 }
 
+/*! \brief 清除所有故障位与消抖计数器 */
 void Kth7823::clearFault() noexcept {
     no_fb_cnt_ = 0U;
     disc_cnt_ = 0U;
@@ -45,6 +51,7 @@ void Kth7823::clearFault() noexcept {
     fault_mask_ = 0U;
 }
 
+/*! \brief 执行一次 SPI 16-bit 采样，处理无应答、断线与异常跳变消抖 */
 void Kth7823::poll(uint32_t now_ms) noexcept {
     if (!initialized_) {
         return;
@@ -115,6 +122,7 @@ void Kth7823::poll(uint32_t now_ms) noexcept {
     data_valid_ = (fault_mask_ == 0U);
 }
 
+/*! \brief 将有效 16-bit 码值扣除零偏与方向后换算为微弧度 (urad) */
 int32_t Kth7823::angleUrad() const noexcept {
     const int32_t signed_lsb =
         static_cast<int32_t>(static_cast<int16_t>(last_valid_raw_ - cfg_.zero_offset_lsb));
@@ -124,6 +132,7 @@ int32_t Kth7823::angleUrad() const noexcept {
     return static_cast<int32_t>(urad);
 }
 
+/*! \brief 将有效 16-bit 码值扣除零偏与方向后换算为角度 (deg) */
 float Kth7823::angleDeg() const noexcept {
     const int32_t signed_lsb =
         static_cast<int32_t>(static_cast<int16_t>(last_valid_raw_ - cfg_.zero_offset_lsb));
@@ -131,6 +140,7 @@ float Kth7823::angleDeg() const noexcept {
     return (static_cast<float>(signed_lsb) * 360.0f / 65536.0f) * dir;
 }
 
+/*! \brief 输出最新有效编码器读数（未完成首次采样或存在故障时返回 false） */
 bool Kth7823::read(EncoderReading &out) const noexcept {
     if (!initialized_ || !first_sample_done_ || !data_valid_) {
         out.valid = false;

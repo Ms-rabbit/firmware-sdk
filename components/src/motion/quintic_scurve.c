@@ -10,6 +10,7 @@
 #include <math.h>
 #include <stddef.h>
 
+/*! \brief 规划 C2 连续五次多项式 S 型轨迹，按最大速度与最大加速度约束计算总时长 */
 Status_t Sdk_Scurve_Plan(Sdk_QuinticScurve_t *sc, float start_pos, float target_pos, float max_vel,
                          float max_acc) {
     if (sc == NULL) {
@@ -54,6 +55,7 @@ Status_t Sdk_Scurve_Plan(Sdk_QuinticScurve_t *sc, float start_pos, float target_
     return STATUS_OK;
 }
 
+/*! \brief 推进 S 曲线一个时间步，更新参考位置与前馈速度 */
 Status_t Sdk_Scurve_Step(Sdk_QuinticScurve_t *sc, float dt_s) {
     if (sc == NULL) {
         return STATUS_ERR_PARAM;

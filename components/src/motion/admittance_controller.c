@@ -10,6 +10,7 @@
 #include <math.h>
 #include <stddef.h>
 
+/*! \brief 复位二阶导纳状态并同步初始毫秒时间戳 */
 Status_t Sdk_Admittance_Reset(Sdk_AdmittanceState_t *state, uint32_t now_ms) {
     if (state == NULL) {
         return STATUS_ERR_PARAM;
@@ -23,6 +24,7 @@ Status_t Sdk_Admittance_Reset(Sdk_AdmittanceState_t *state, uint32_t now_ms) {
     return STATUS_OK;
 }
 
+/*! \brief 冻结速度与加速度，保持当前顺应偏移量不突变回弹 */
 Status_t Sdk_Admittance_Freeze(Sdk_AdmittanceState_t *state, uint32_t now_ms) {
     if (state == NULL) {
         return STATUS_ERR_PARAM;
@@ -33,6 +35,7 @@ Status_t Sdk_Admittance_Freeze(Sdk_AdmittanceState_t *state, uint32_t now_ms) {
     return STATUS_OK;
 }
 
+/*! \brief 推进二阶导纳动力学方程一步（支持双向/单向限幅与防 NaN 自动冻结） */
 Status_t Sdk_Admittance_Step(Sdk_AdmittanceState_t *state, const Sdk_AdmittanceParams_t *params,
                              float f_meas, float f_ref, uint32_t now_ms, float *out_offset) {
     if (state == NULL || params == NULL || out_offset == NULL) {
@@ -126,6 +129,7 @@ Status_t Sdk_Admittance_Step(Sdk_AdmittanceState_t *state, const Sdk_AdmittanceP
     return STATUS_OK;
 }
 
+/*! \brief 将正/负顺应偏移量按恒定斜率平滑衰减回零 */
 Status_t Sdk_Admittance_DecayToZero(Sdk_AdmittanceState_t *state, float decay_rate, float dt_max_s,
                                     uint32_t now_ms, float *out_offset) {
     if (state == NULL || out_offset == NULL) {

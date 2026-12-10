@@ -1,8 +1,13 @@
+/*!
+    \file       pwm_motor_driver.cpp
+    \brief      通用开环 PWM + DIR 电机驱动实现（含换向先归零、可选主动刹车与看门狗保护）
+*/
 #include "sdk/motor/pwm_motor_driver.hpp"
 #include "plat/base/time_wrap.hpp"
 
 namespace sdk::motor {
 
+/*! \brief 校验配置与硬件操作表，将占空比归零并关闭使能脚 */
 InitResult PwmMotorDriver::init() noexcept {
     if (!PwmMotorHw_IsValid(&hw_) || cfg_.full_scale_cmd <= 0) {
         return InitResult::ParamInvalid;
@@ -24,6 +29,7 @@ InitResult PwmMotorDriver::init() noexcept {
     return InitResult::Success;
 }
 
+/*! \brief 刷新时间戳并执行指令看门狗超时检测，超时自动切断功率输出 */
 void PwmMotorDriver::poll(uint32_t now_ms) noexcept {
     if (!initialized_) {
         return;
@@ -43,6 +49,7 @@ void PwmMotorDriver::poll(uint32_t now_ms) noexcept {
     }
 }
 
+/*! \brief 将有符号努力值换算为方向与限幅占空比，换向时先归零占空比再切方向脚 */
 void PwmMotorDriver::applySignedOutput(int32_t signed_cmd) noexcept {
     const bool raw_forward = (signed_cmd >= 0);
     const bool pin_forward = cfg_.invert_direction ? !raw_forward : raw_forward;
@@ -64,6 +71,7 @@ void PwmMotorDriver::applySignedOutput(int32_t signed_cmd) noexcept {
     hw_.set_duty_permille(ctx_, duty);
 }
 
+/*! \brief 清零占空比后使能功率级，进入 Enabled 状态 */
 SendResult PwmMotorDriver::enable() noexcept {
     if (!initialized_) {
         return SendResult::NotReady;
@@ -79,6 +87,7 @@ SendResult PwmMotorDriver::enable() noexcept {
     return SendResult::Queued;
 }
 
+/*! \brief 清零占空比并关断功率级（滑行卸力） */
 SendResult PwmMotorDriver::disable() noexcept {
     if (!initialized_) {
         return SendResult::NotReady;
@@ -92,6 +101,7 @@ SendResult PwmMotorDriver::disable() noexcept {
     return SendResult::Queued;
 }
 
+/*! \brief 清零占空比并调用可选主动刹车回调（无 brake 回调时回退为关断使能） */
 SendResult PwmMotorDriver::stop() noexcept {
     if (!initialized_) {
         return SendResult::NotReady;
@@ -109,6 +119,7 @@ SendResult PwmMotorDriver::stop() noexcept {
     return SendResult::Queued;
 }
 
+/*! \brief 清除故障码并恢复至 Standby 待机态 */
 SendResult PwmMotorDriver::clearFault() noexcept {
     if (!initialized_) {
         return SendResult::NotReady;
@@ -118,6 +129,7 @@ SendResult PwmMotorDriver::clearFault() noexcept {
     return SendResult::Queued;
 }
 
+/*! \brief 下发开环力矩/占空比努力值（仅支持 ControlMode::Current） */
 SendResult PwmMotorDriver::submit(const Command &cmd) noexcept {
     if (!initialized_) {
         return SendResult::NotReady;
@@ -143,6 +155,7 @@ SendResult PwmMotorDriver::submit(const Command &cmd) noexcept {
     return SendResult::Queued;
 }
 
+/*! \brief 读取电机状态快照（开环无实测电流，不伪造 current_ma） */
 bool PwmMotorDriver::readState(MotorState &out) const noexcept {
     if (!initialized_) {
         return false;
