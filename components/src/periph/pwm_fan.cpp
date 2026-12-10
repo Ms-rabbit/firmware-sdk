@@ -3,8 +3,7 @@
 
 namespace sdk::periph {
 
-bool PwmFan::init() noexcept
-{
+bool PwmFan::init() noexcept {
     if (!PwmFanHw_IsValid(&hw_) || cfg_.min_duty_permille > cfg_.max_duty_permille ||
         cfg_.max_duty_permille > 1000U) {
         initialized_ = false;
@@ -20,8 +19,7 @@ bool PwmFan::init() noexcept
     return true;
 }
 
-void PwmFan::setDutyPermille(uint16_t permille) noexcept
-{
+void PwmFan::setDutyPermille(uint16_t permille) noexcept {
     if (!initialized_) {
         return;
     }
@@ -34,8 +32,7 @@ void PwmFan::setDutyPermille(uint16_t permille) noexcept
     hw_.set_duty_permille(ctx_, duty_permille_);
 }
 
-uint16_t PwmFan::updateByTemperature(float max_temp_deg_c) noexcept
-{
+uint16_t PwmFan::updateByTemperature(float max_temp_deg_c) noexcept {
     if (!initialized_) {
         return 0U;
     }
@@ -47,17 +44,18 @@ uint16_t PwmFan::updateByTemperature(float max_temp_deg_c) noexcept
 
     if (max_temp_deg_c <= cfg_.temp_low_deg_c) {
         setDutyPermille(cfg_.min_duty_permille);
-    } else if (max_temp_deg_c >= cfg_.temp_high_deg_c || cfg_.temp_high_deg_c <= cfg_.temp_low_deg_c) {
+    } else if (max_temp_deg_c >= cfg_.temp_high_deg_c ||
+               cfg_.temp_high_deg_c <= cfg_.temp_low_deg_c) {
         setDutyPermille(cfg_.max_duty_permille);
     } else {
-        const float ratio = (max_temp_deg_c - cfg_.temp_low_deg_c) /
-                            (cfg_.temp_high_deg_c - cfg_.temp_low_deg_c);
-        const float span  = static_cast<float>(cfg_.max_duty_permille - cfg_.min_duty_permille);
-        const uint16_t target = static_cast<uint16_t>(
-            static_cast<float>(cfg_.min_duty_permille) + ratio * span + 0.5f);
+        const float ratio =
+            (max_temp_deg_c - cfg_.temp_low_deg_c) / (cfg_.temp_high_deg_c - cfg_.temp_low_deg_c);
+        const float span = static_cast<float>(cfg_.max_duty_permille - cfg_.min_duty_permille);
+        const uint16_t target =
+            static_cast<uint16_t>(static_cast<float>(cfg_.min_duty_permille) + ratio * span + 0.5f);
         setDutyPermille(target);
     }
     return duty_permille_;
 }
 
-} // namespace sdk::periph
+}  // namespace sdk::periph

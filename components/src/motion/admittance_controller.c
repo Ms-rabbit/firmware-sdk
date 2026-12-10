@@ -33,11 +33,8 @@ Status_t Sdk_Admittance_Freeze(Sdk_AdmittanceState_t *state, uint32_t now_ms) {
     return STATUS_OK;
 }
 
-Status_t Sdk_Admittance_Step(Sdk_AdmittanceState_t *state,
-                             const Sdk_AdmittanceParams_t *params,
-                             float f_meas_n,
-                             float f_ref_n,
-                             uint32_t now_ms,
+Status_t Sdk_Admittance_Step(Sdk_AdmittanceState_t *state, const Sdk_AdmittanceParams_t *params,
+                             float f_meas_n, float f_ref_n, uint32_t now_ms,
                              float *out_offset_deg) {
     if (state == NULL || params == NULL || out_offset_deg == NULL) {
         return STATUS_ERR_PARAM;
@@ -84,7 +81,8 @@ Status_t Sdk_Admittance_Step(Sdk_AdmittanceState_t *state,
     }
 
     if (params->mass_m > 1e-6f) {
-        state->a = (f_err - params->damp_b * state->v - params->stiff_k * state->x) / params->mass_m;
+        state->a =
+            (f_err - params->damp_b * state->v - params->stiff_k * state->x) / params->mass_m;
         state->v += state->a * dt_s;
     } else {
         state->a = 0.0f;
@@ -128,11 +126,8 @@ Status_t Sdk_Admittance_Step(Sdk_AdmittanceState_t *state,
     return STATUS_OK;
 }
 
-Status_t Sdk_Admittance_DecayToZero(Sdk_AdmittanceState_t *state,
-                                    float decay_rate_deg_s,
-                                    float dt_max_s,
-                                    uint32_t now_ms,
-                                    float *out_offset_deg) {
+Status_t Sdk_Admittance_DecayToZero(Sdk_AdmittanceState_t *state, float decay_rate_deg_s,
+                                    float dt_max_s, uint32_t now_ms, float *out_offset_deg) {
     if (state == NULL || out_offset_deg == NULL) {
         return STATUS_ERR_PARAM;
     }

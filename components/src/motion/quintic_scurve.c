@@ -10,11 +10,8 @@
 #include <math.h>
 #include <stddef.h>
 
-Status_t Sdk_Scurve_Plan(Sdk_QuinticScurve_t *sc,
-                         float start_pos,
-                         float target_pos,
-                         float max_vel_deg_s,
-                         float max_acc_deg_s2) {
+Status_t Sdk_Scurve_Plan(Sdk_QuinticScurve_t *sc, float start_pos, float target_pos,
+                         float max_vel_deg_s, float max_acc_deg_s2) {
     if (sc == NULL) {
         return STATUS_ERR_PARAM;
     }

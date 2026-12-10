@@ -17,8 +17,7 @@ typedef struct {
     void (*set_channels)(void *ctx, bool r_on, bool g_on, bool b_on);
 } RgbLedHwOps_t;
 
-static inline bool RgbLedHw_IsValid(const RgbLedHwOps_t *ops)
-{
+static inline bool RgbLedHw_IsValid(const RgbLedHwOps_t *ops) {
     return (ops != NULL) && (ops->set_channels != NULL);
 }
 

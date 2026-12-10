@@ -25,9 +25,7 @@ Status_t Sdk_Pid_Init(Sdk_PidController_t *pid) {
     return STATUS_OK;
 }
 
-Status_t Sdk_Pid_Update(Sdk_PidController_t *pid,
-                        float setpoint,
-                        float measurement,
+Status_t Sdk_Pid_Update(Sdk_PidController_t *pid, float setpoint, float measurement,
                         float *out_cmd) {
     if (pid == NULL || out_cmd == NULL) {
         return STATUS_ERR_PARAM;
@@ -78,9 +76,9 @@ Status_t Sdk_Pid_Update(Sdk_PidController_t *pid,
         return STATUS_ERR_PARAM;
     }
 
-    pid->differentiator =
-        -(2.0f * pid->kd * diff_meas + (2.0f * pid->tau - pid->sample_time_s) * pid->differentiator) /
-        denom;
+    pid->differentiator = -(2.0f * pid->kd * diff_meas +
+                            (2.0f * pid->tau - pid->sample_time_s) * pid->differentiator) /
+                          denom;
 
     float output = proportional + pid->integrator + pid->differentiator;
     if (!isfinite(output)) {

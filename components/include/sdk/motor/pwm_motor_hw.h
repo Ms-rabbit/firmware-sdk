@@ -31,11 +31,8 @@ typedef struct {
 } PwmMotorHwOps_t;
 
 /*! \brief 校验 PWM 电机硬件操作表必填回调是否完备 */
-static inline bool PwmMotorHw_IsValid(const PwmMotorHwOps_t *ops)
-{
-    return (ops != NULL) &&
-           (ops->set_enable != NULL) &&
-           (ops->set_direction != NULL) &&
+static inline bool PwmMotorHw_IsValid(const PwmMotorHwOps_t *ops) {
+    return (ops != NULL) && (ops->set_enable != NULL) && (ops->set_direction != NULL) &&
            (ops->set_duty_permille != NULL);
 }
 

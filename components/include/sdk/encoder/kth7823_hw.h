@@ -26,8 +26,7 @@ typedef struct {
 } Kth7823HwOps_t;
 
 /*! \brief 校验 KTH7823 硬件操作表必填回调是否完备 */
-static inline bool Kth7823Hw_IsValid(const Kth7823HwOps_t *ops)
-{
+static inline bool Kth7823Hw_IsValid(const Kth7823HwOps_t *ops) {
     return (ops != NULL) && (ops->transfer_u16 != NULL);
 }
 

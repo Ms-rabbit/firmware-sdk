@@ -32,8 +32,7 @@ typedef struct {
 } Tmc6460HwOps_t;
 
 /*! \brief 校验 TMC6460 硬件操作表必填回调是否完备 */
-static inline bool Tmc6460Hw_IsValid(const Tmc6460HwOps_t *ops)
-{
+static inline bool Tmc6460Hw_IsValid(const Tmc6460HwOps_t *ops) {
     return (ops != NULL) && (ops->spi_transfer != NULL);
 }
 

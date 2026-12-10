@@ -13,16 +13,14 @@
 
 namespace {
 
-bool nopKthXfer(void*, uint16_t, uint16_t* p_rx)
-{
+bool nopKthXfer(void *, uint16_t, uint16_t *p_rx) {
     if (p_rx != nullptr) {
         *p_rx = 16384U;
     }
     return true;
 }
 
-bool nopTmcSpi(void*, uint8_t* buf, size_t len)
-{
+bool nopTmcSpi(void *, uint8_t *buf, size_t len) {
     if ((buf != nullptr) && (len == 6U)) {
         buf[2] = 0x64U;
         buf[3] = 0x60U;
@@ -32,22 +30,20 @@ bool nopTmcSpi(void*, uint8_t* buf, size_t len)
     return true;
 }
 
-void nopEnable(void*, bool) {}
-void nopDir(void*, bool) {}
-void nopDuty(void*, uint16_t) {}
-bool nopTempRead(void*, uint16_t* out)
-{
+void nopEnable(void *, bool) {}
+void nopDir(void *, bool) {}
+void nopDuty(void *, uint16_t) {}
+bool nopTempRead(void *, uint16_t *out) {
     if (out != nullptr) {
         *out = 2048U;
     }
     return true;
 }
-void nopRgbSet(void*, bool, bool, bool) {}
+void nopRgbSet(void *, bool, bool, bool) {}
 
-} // namespace
+}  // namespace
 
-int main()
-{
+int main() {
     const Kth7823HwOps_t kth_ops{nullptr, nopKthXfer};
     sdk::encoder::Kth7823 kth(kth_ops, nullptr, sdk::encoder::Kth7823Config{});
     if (!kth.init()) {

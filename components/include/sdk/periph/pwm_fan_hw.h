@@ -21,8 +21,7 @@ typedef struct {
     void (*set_duty_permille)(void *ctx, uint16_t permille);
 } PwmFanHwOps_t;
 
-static inline bool PwmFanHw_IsValid(const PwmFanHwOps_t *ops)
-{
+static inline bool PwmFanHw_IsValid(const PwmFanHwOps_t *ops) {
     return (ops != NULL) && (ops->set_duty_permille != NULL);
 }
 

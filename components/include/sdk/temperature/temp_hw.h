@@ -25,8 +25,7 @@ typedef struct {
 } TempHwOps_t;
 
 /*! \brief 校验温度传感器硬件操作表必填回调是否完备 */
-static inline bool TempHw_IsValid(const TempHwOps_t *ops)
-{
+static inline bool TempHw_IsValid(const TempHwOps_t *ops) {
     return (ops != NULL) && (ops->read_raw_adc != NULL);
 }
 
