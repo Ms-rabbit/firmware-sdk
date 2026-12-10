@@ -219,12 +219,22 @@ add_test(NAME sdk.motion.cxx17_noexcept COMMAND test_motion_noexcept)
 
 add_executable(test_motion
     components/motion/test_motion.cpp
+    components/motion/test_motion_algos.cpp
 )
 target_link_libraries(test_motion PRIVATE sdk::motion GTest::gtest_main)
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(test_motion PRIVATE -Wall -Wextra -Werror)
 endif()
 gtest_discover_tests(test_motion TEST_PREFIX "sdk.motion.")
+
+add_executable(test_motion_algos_c
+    components/motion/test_motion_algos_c.c
+)
+target_link_libraries(test_motion_algos_c PRIVATE sdk::motion)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(test_motion_algos_c PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+endif()
+add_test(NAME sdk.motion.algos_c11_compat COMMAND test_motion_algos_c)
 
 # -----------------------------------------------------------------------------
 # 10. Layer 2: sdk::tactile 门禁与单测
