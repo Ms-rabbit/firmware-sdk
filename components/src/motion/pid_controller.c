@@ -1,9 +1,9 @@
 /**
   ******************************************************************************
   * @file    pid_controller.c
-  * @brief   通用单精度 PID 控制器实现（Layer 2 sdk::motion，纯 C11）
-  * @details 采用测量值微分（Derivative-on-Measurement）与带通低通滤波，
-  *          支持抗积分饱和、360° 角度过零最短路径解算与全链路防 NaN 保护。
+  * @brief   通用单精度 PID 控制器实现（Layer 2 sdk::motion_algo，纯 C11）
+  * @details 采用测量值微分（Derivative-on-Measurement）与一阶低通滤波，
+  *          支持首帧无微分尖峰启动、任意周期 fmodf 过零最短路径解算与全链路防 NaN 保护。
   ******************************************************************************
   */
 
@@ -11,6 +11,18 @@
 
 #include <math.h>
 #include <stddef.h>
+
+static float pid_wrapDelta(float delta, float period) {
+    if (period <= 0.0f) {
+        return delta;
+    }
+    const float half = 0.5f * period;
+    float wrapped = fmodf(delta + half, period);
+    if (wrapped < 0.0f) {
+        wrapped += period;
+    }
+    return wrapped - half;
+}
 
 Status_t Sdk_Pid_Init(Sdk_PidController_t *pid) {
     if (pid == NULL) {
@@ -22,6 +34,7 @@ Status_t Sdk_Pid_Init(Sdk_PidController_t *pid) {
     pid->differentiator = 0.0f;
     pid->prev_measurement = 0.0f;
     pid->out = 0.0f;
+    pid->initialized = false;
     return STATUS_OK;
 }
 
@@ -35,38 +48,22 @@ Status_t Sdk_Pid_Update(Sdk_PidController_t *pid, float setpoint, float measurem
         *out_cmd = 0.0f;
         return STATUS_ERR_RANGE;
     }
-    if (!isfinite(pid->sample_time_s) || pid->sample_time_s <= 0.0f) {
+    if (!isfinite(pid->sample_time_s) || pid->sample_time_s <= 0.0f ||
+        !isfinite(pid->wrap_period)) {
         pid->out = 0.0f;
         *out_cmd = 0.0f;
         return STATUS_ERR_PARAM;
     }
 
-    float error = setpoint - measurement;
-    if (pid->is_angle) {
-        if (error > 180.0f) {
-            error -= 360.0f;
-        } else if (error < -180.0f) {
-            error += 360.0f;
-        }
-    }
-
+    const float error = pid_wrapDelta(setpoint - measurement, pid->wrap_period);
     const float proportional = pid->kp * error;
 
-    pid->integrator =
-        pid->integrator + 0.5f * pid->ki * pid->sample_time_s * (error + pid->prev_error);
+    const float prev_err = pid->initialized ? pid->prev_error : error;
+    pid->integrator = pid->integrator + 0.5f * pid->ki * pid->sample_time_s * (error + prev_err);
     if (pid->integrator > pid->lim_max_int) {
         pid->integrator = pid->lim_max_int;
     } else if (pid->integrator < pid->lim_min_int) {
         pid->integrator = pid->lim_min_int;
-    }
-
-    float diff_meas = measurement - pid->prev_measurement;
-    if (pid->is_angle) {
-        if (diff_meas > 180.0f) {
-            diff_meas -= 360.0f;
-        } else if (diff_meas < -180.0f) {
-            diff_meas += 360.0f;
-        }
     }
 
     const float denom = 2.0f * pid->tau + pid->sample_time_s;
@@ -76,9 +73,17 @@ Status_t Sdk_Pid_Update(Sdk_PidController_t *pid, float setpoint, float measurem
         return STATUS_ERR_PARAM;
     }
 
-    pid->differentiator = -(2.0f * pid->kd * diff_meas +
-                            (2.0f * pid->tau - pid->sample_time_s) * pid->differentiator) /
-                          denom;
+    /* 首帧同步 prev_measurement，消除非零初值导致的微分尖峰 (Derivative Kick) */
+    if (!pid->initialized) {
+        pid->differentiator = 0.0f;
+        pid->initialized = true;
+    } else {
+        const float diff_meas =
+            pid_wrapDelta(measurement - pid->prev_measurement, pid->wrap_period);
+        pid->differentiator = -(2.0f * pid->kd * diff_meas +
+                                (2.0f * pid->tau - pid->sample_time_s) * pid->differentiator) /
+                              denom;
+    }
 
     float output = proportional + pid->integrator + pid->differentiator;
     if (!isfinite(output)) {

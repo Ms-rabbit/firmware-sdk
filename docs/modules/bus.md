@@ -24,3 +24,16 @@
 `plat::uart_bus` 内部已彻底移除对 FreeRTOS `StreamBuffer` 的硬依赖，改用纯 C11 单写单读环形字节流（ISR 写 `rx_head`，任务读 `rx_tail`，配对 C11 acquire/release 内存屏障）。
 - 轮询/1kHz 定时任务：直接调用 `UartBus_ReadStreamTimed()`（非阻塞，耗时微秒级）；
 - 若需要事件驱动唤醒阻塞任务：通过 `UartBus_RegisterRxNotifyCallback()` 注册板级回调，在回调内调用 `vTaskNotifyGiveFromISR()` 即可。
+
+
+## 3. `plat::usb_hid_bus`（通用 USB CustomHID 逻辑总线）
+
+- **头文件**：`plat/bus/usb_hid_bus_hw.h`、`plat/bus/usb_hid_bus.h`
+- **CMake Target**：`plat::usb_hid_bus`（已包含于 `plat::bus`）
+- **核心特性**：
+  - 纯 C11、零 STM32/FreeRTOS 依赖、统一返回 `Status_t`；
+  - 由调用方注入任意报文长度（如 Full-Speed 64B / High-Speed 512B）与静态环形槽位存储，同一工程可共存多种尺寸实例且零堆分配；
+  - SPSC 环形队列游标（`rx_head` / `rx_tail`）、启停门控及原子计数器全部采用 Acquire/Release 内存屏障，保障 ISR 写 / 任务读并发安全。
+- **典型用法**：
+  1. 板级 BSP 实现 `UsbHidHwOps_t` 并在 USB OUT 中断内调用 `UsbHidBus_OnRxReport_ISR()`；
+  2. 上层协议通过 `UsbHidBus_BindRxNotify()` 注册回调或 `UsbHidBus_Receive()` 轮询读取，发送调用 `UsbHidBus_Transmit()`。

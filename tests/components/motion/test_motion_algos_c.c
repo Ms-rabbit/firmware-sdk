@@ -8,6 +8,7 @@ int main(void) {
     pid.lim_min = -10.0f;
     pid.lim_max = 10.0f;
     pid.sample_time_s = 0.001f;
+    pid.wrap_period = 0.0f;
     float cmd = 0.0f;
     if (Sdk_Pid_Init(&pid) != STATUS_OK) {
         return 1;
@@ -25,7 +26,7 @@ int main(void) {
     }
 
     Sdk_AdmittanceState_t adm = {0};
-    Sdk_AdmittanceParams_t params = {0.002f, 0.05f, 0.0f, 0.5f, 90.0f, 15.0f, 0.03f};
+    Sdk_AdmittanceParams_t params = {0.002f, 0.05f, 0.0f, 0.5f, 90.0f, -15.0f, 15.0f, 0.03f, false};
     float offset = 0.0f;
     if (Sdk_Admittance_Reset(&adm, 100U) != STATUS_OK) {
         return 5;

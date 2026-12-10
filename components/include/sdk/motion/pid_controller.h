@@ -1,8 +1,8 @@
 /**
   ******************************************************************************
   * @file    pid_controller.h
-  * @brief   通用带微分低通与角度过零处理的 PID 控制器头文件（Layer 2 sdk::motion，纯 C11）
-  * @details 零芯片依赖、零堆分配、内置空指针校验与全链路防 NaN 保护，供全产品线复用。
+  * @brief   通用带微分低通与任意周期过零处理的 PID 控制器头文件（Layer 2 sdk::motion_algo，纯 C11）
+  * @details 零芯片依赖、零堆分配、防首帧微分尖峰、内置空指针校验与全链路防 NaN 保护。
   ******************************************************************************
   */
 #ifndef SDK_MOTION_PID_CONTROLLER_H
@@ -27,6 +27,7 @@ typedef struct {
     float lim_min_int; /*!< 积分项抗饱和下限 */
     float lim_max_int; /*!< 积分项抗饱和上限 */
     float sample_time_s; /*!< 固定控制采样周期 (s，例如 1kHz 为 0.001f) */
+    float wrap_period; /*!< 周期归一化跨度 (<=0 表示线性不回绕；360.0f 为角度，2*PI 为弧度) */
 
     float integrator; /*!< 当前积分累积值 */
     float prev_error; /*!< 上一周期误差值 */
@@ -34,7 +35,7 @@ typedef struct {
     float prev_measurement; /*!< 上一周期传感器实测值 */
     float out; /*!< 当前限幅后的输出值 */
 
-    bool is_angle; /*!< 是否启用 360° 角度圆周过零最短路径处理 */
+    bool initialized; /*!< 是否已完成首帧测量同步（防止首帧微分尖峰） */
 } Sdk_PidController_t;
 
 Status_t Sdk_Pid_Init(Sdk_PidController_t *pid);

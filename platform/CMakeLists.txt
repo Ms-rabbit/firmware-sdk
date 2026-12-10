@@ -87,6 +87,8 @@ target_include_directories(plat_usb_hid_bus
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
 )
 target_link_libraries(plat_usb_hid_bus
+    PUBLIC
+        plat::base
     PRIVATE
         sdk_internal_warnings
 )

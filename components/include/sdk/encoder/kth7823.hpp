@@ -1,8 +1,8 @@
 /*!
     \file       kth7823.hpp
     \brief      KTH7823 16-bit SPI 磁编码器纯 C++17 多实例驱动类
-    \details    1. 统一收口弯曲指板与摆动指板共用编码器逻辑，零库内全局实例；
-                2. 内置断线 (0xFFFF) 消抖、无应答统计、单步异常跳变滤除与零点偏置归一化；
+    \details    1. 纯多实例无状态设计，零库内全局单例，支持单 MCU 挂载多路磁编码器；
+                2. 内置断线 (0xFFFF / 上电持久 0x0000) 消抖、无应答统计、单步异常跳变滤除与零点偏置归一化；
                 3. 实现 sdk::encoder::IEncoder 接口，可直接接入 sdk::motion::Joint。
 */
 #pragma once
@@ -17,7 +17,7 @@ namespace sdk::encoder {
 enum class Kth7823Fault : uint8_t {
     None = 0x00U,
     NoFeedback = 0x01U, /*!< SPI 传输连续失败 */
-    Disconnect = 0x02U, /*!< MISO 悬空持续读回 0xFFFF */
+    Disconnect = 0x02U, /*!< MISO 悬空持续读回 0xFFFF 或上电持续无有效数据 */
     DataAbnormal = 0x04U, /*!< 角度单步物理不可能跳变 */
 };
 
@@ -47,7 +47,9 @@ class Kth7823 final : public IEncoder {
     bool init() noexcept override;
     void poll(uint32_t now_ms) noexcept override;
     bool read(EncoderReading &out) const noexcept override;
-    bool isOnline() const noexcept override { return (fault_mask_ == 0U) && initialized_; }
+    bool isOnline() const noexcept override {
+        return initialized_ && first_sample_done_ && (fault_mask_ == 0U);
+    }
 
     /* 2. 配置与标零接口 */
     void setZeroOffset(uint16_t offset_lsb) noexcept { cfg_.zero_offset_lsb = offset_lsb; }

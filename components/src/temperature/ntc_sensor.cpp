@@ -10,7 +10,7 @@ constexpr float kNominalTempK = 298.15f; /* 25.0 °C */
 
 bool NtcSensor::init() noexcept {
     if (!TempHw_IsValid(&hw_) || cfg_.adc_max == 0U || cfg_.beta_k <= 0.0f ||
-        cfg_.r_pullup_ohm <= 0.0f || cfg_.r_nominal_ohm <= 0.0f) {
+        cfg_.r_series_ohm <= 0.0f || cfg_.r_nominal_ohm <= 0.0f) {
         initialized_ = false;
         return false;
     }
@@ -61,12 +61,12 @@ float NtcSensor::updateFromRawAdc(uint16_t raw_adc) noexcept {
     }
 
     const float z = static_cast<float>(raw_adc);
-    if (!filter_seeded_) {
+    if (!cfg_.enable_kalman || !filter_seeded_) {
         x_ = z;
         p_ = 1.0f;
         filter_seeded_ = true;
     } else {
-        /* 1D 标量卡尔曼 Predict + Update (与原 tinyekf 1x1 数学完全等价) */
+        /* 1D 标量卡尔曼 Predict + Update */
         const float p_pred = p_ + cfg_.kalman_q;
         const float denom = p_pred + cfg_.kalman_r;
         const float k = (denom > 0.0f) ? (p_pred / denom) : 0.0f;
@@ -75,7 +75,11 @@ float NtcSensor::updateFromRawAdc(uint16_t raw_adc) noexcept {
     }
 
     temp_deg_c_ = convertRawToDegC(x_);
-    updateThermalLevel(temp_deg_c_);
+    if (cfg_.enable_thermal_guard) {
+        updateThermalLevel(temp_deg_c_);
+    } else {
+        level_ = ThermalLevel::Normal;
+    }
     valid_ = true;
     return x_;
 }
@@ -86,7 +90,9 @@ float NtcSensor::convertRawToDegC(float adc_val) const noexcept {
         return temp_deg_c_;
     }
 
-    const float r_ntc = cfg_.r_pullup_ohm * adc_val / (max_f - adc_val);
+    const float r_ntc = (cfg_.topology == NtcDividerTopology::NtcToVcc)
+                            ? (cfg_.r_series_ohm * (max_f - adc_val) / adc_val)
+                            : (cfg_.r_series_ohm * adc_val / (max_f - adc_val));
     if (r_ntc <= 0.0f) {
         return temp_deg_c_;
     }

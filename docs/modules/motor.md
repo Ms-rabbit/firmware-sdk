@@ -24,3 +24,21 @@ static void startGapTimer(void* ctx) {
 sdk::motor::GaiaMotorDriver motor0{g_uart_bus_0, startGapTimer, &g_gap_tim_0, /*dev_id=*/1U};
 sdk::motor::GaiaMotorDriver motor1{g_uart_bus_1, startGapTimer, &g_gap_tim_1, /*dev_id=*/1U};
 ```
+
+
+## 2. `sdk::motor::Tmc6460MotorDriver`（TMC6460 BLDC FOC 驱动）
+
+- **头文件**：`sdk/motor/tmc6460_hw.h`、`sdk/motor/tmc6460_motor_driver.hpp`
+- **CMake Target**：`sdk::motor`
+- **核心特性**：
+  - 封装 6 字节 SPI 寄存器帧协议，支持 `Tmc6460Config::init_regs` 可配芯片初始化寄存器表（极对数/编码器/PWM/电流环）；
+  - 支持 `pos_scale_urad_per_count` / `vel_scale_urad_s_per_count` / `curr_scale_ma_per_count` 物理量标度换算；
+  - `poll()` 周期轮询 `kStatusFlags (0x0060)`，命中 `fault_status_mask` 自动锁存 `Fault` 并拉低硬件使能脚。
+
+## 3. `sdk::motor::PwmMotorDriver`（通用开环 PWM + DIR 电机驱动）
+
+- **头文件**：`sdk/motor/pwm_motor_hw.h`、`sdk/motor/pwm_motor_driver.hpp`
+- **CMake Target**：`sdk::motor`
+- **核心特性**：
+  - 明确为开环力矩/占空比努力值驱动：仅接受 `ControlMode::Current`，拒绝 `Position`/`Velocity`，且不伪造实测相电流；
+  - 支持方向反相、换向先归零占空比保护、可选主动能耗刹车回调（`PwmMotorHwOps_t::brake`）与指令超时看门狗。

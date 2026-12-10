@@ -58,7 +58,7 @@ int main() {
         return 2;
     }
 
-    const PwmMotorHwOps_t pwm_ops{nullptr, nopEnable, nopDir, nopDuty};
+    const PwmMotorHwOps_t pwm_ops{nullptr, nopEnable, nopDir, nopDuty, nullptr};
     sdk::motor::PwmMotorDriver pwm(pwm_ops, nullptr, sdk::motor::PwmMotorConfig{});
     if (pwm.init() != sdk::motor::InitResult::Success) {
         return 3;

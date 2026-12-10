@@ -53,6 +53,11 @@ void PwmMotorDriver::applySignedOutput(int32_t signed_cmd) noexcept {
     const uint16_t duty =
         (scaled >= static_cast<int64_t>(max_duty)) ? max_duty : static_cast<uint16_t>(scaled);
 
+    /* 换向保护：若之前有非零占空比且方向发生翻转，先归零占空比再切换方向引脚 */
+    if ((applied_duty_permille_ > 0U) && (pin_forward != applied_forward_)) {
+        hw_.set_duty_permille(ctx_, 0U);
+    }
+
     applied_forward_ = pin_forward;
     applied_duty_permille_ = duty;
     hw_.set_direction(ctx_, pin_forward);
@@ -93,7 +98,11 @@ SendResult PwmMotorDriver::stop() noexcept {
     }
     applied_duty_permille_ = 0U;
     hw_.set_duty_permille(ctx_, 0U);
-    hw_.set_enable(ctx_, false);
+    if (hw_.brake != nullptr) {
+        hw_.brake(ctx_);
+    } else {
+        hw_.set_enable(ctx_, false);
+    }
     if (state_ != ControlState::Fault) {
         state_ = ControlState::Stop;
     }
@@ -123,23 +132,12 @@ SendResult PwmMotorDriver::submit(const Command &cmd) noexcept {
         return SendResult::Expired;
     }
 
-    int32_t effort = 0;
-    switch (cmd.mode) {
-        case ControlMode::Current:
-            effort = cmd.current_ma;
-            break;
-        case ControlMode::Velocity:
-            effort = cmd.velocity_urad_s;
-            break;
-        case ControlMode::Position:
-            effort = cmd.position_urad;
-            break;
-        default:
-            return SendResult::ParamError;
+    /* 开环 PWM 仅接受 Current（努力值/占空比）模式，拒绝不支持的位置/速度闭环模式 */
+    if (cmd.mode != ControlMode::Current) {
+        return SendResult::ParamError;
     }
 
-    applySignedOutput(effort);
-    motor_state_.current_ma = effort;
+    applySignedOutput(cmd.current_ma);
     last_cmd_ms_ = last_poll_ms_;
     state_ = ControlState::Running;
     return SendResult::Queued;

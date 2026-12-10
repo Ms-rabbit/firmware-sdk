@@ -75,14 +75,29 @@ target_link_libraries(sdk_motor
         sdk_internal_warnings
 )
 
-# 7. sdk::motion (关节运动学融合 + 外环控制器 + PID / 五次 S 曲线 / 二阶导纳通用算法)
+# 7a. sdk::motion_algo (独立纯 C11 通用控制算法：PID / 五次 S 曲线 / 二阶导纳，零 C++/电机/编码器依赖)
+add_library(sdk_motion_algo STATIC
+    src/motion/pid_controller.c
+    src/motion/quintic_scurve.c
+    src/motion/admittance_controller.c
+)
+add_library(sdk::motion_algo ALIAS sdk_motion_algo)
+target_include_directories(sdk_motion_algo
+    PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+)
+target_link_libraries(sdk_motion_algo
+    PUBLIC
+        plat::base
+    PRIVATE
+        sdk_internal_warnings
+)
+
+# 7b. sdk::motion (关节运动学融合 + 外环控制器)
 add_library(sdk_motion STATIC
     src/motion/joint.cpp
     src/motion/joint_controller.cpp
     src/motion/joint_actuator.cpp
-    src/motion/pid_controller.c
-    src/motion/quintic_scurve.c
-    src/motion/admittance_controller.c
 )
 add_library(sdk::motion ALIAS sdk_motion)
 target_include_directories(sdk_motion
@@ -91,6 +106,7 @@ target_include_directories(sdk_motion
 )
 target_link_libraries(sdk_motion
     PUBLIC
+        sdk::motion_algo
         sdk::motor
         sdk::encoder
         plat::base

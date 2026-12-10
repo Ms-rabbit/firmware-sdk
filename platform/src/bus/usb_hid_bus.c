@@ -1,162 +1,201 @@
 /*!
     \file       usb_hid_bus.c
-    \brief      通用无 OS 依赖 USB CustomHID 逻辑总线中间件实现 (C11)
+    \brief      通用无 OS 依赖 USB CustomHID 逻辑总线中间件实现 (C11，Acquire/Release 并发安全)
 */
 #include "plat/bus/usb_hid_bus.h"
 
 #include <string.h>
 
-static size_t s_next_slot(size_t idx) {
-    return (idx + 1U) % (PLAT_USB_HID_RX_QUEUE_DEPTH + 1U);
+static size_t usbhid_nextSlot(size_t idx, size_t slot_count) {
+    return (idx + 1U) % slot_count;
 }
 
-UsbHidBus_Result_t UsbHidBus_Init(UsbHidBus_t *p_bus, const UsbHidBus_Config_t *p_cfg) {
-    if ((p_bus == NULL) || (p_cfg == NULL) || !UsbHidHw_IsValid(p_cfg->hw_ops)) {
-        return USB_HID_BUS_ERR_PARAM;
-    }
-
-    uint16_t report_size = p_cfg->report_size;
-    if (report_size == 0U) {
-        report_size = PLAT_USB_HID_MAX_REPORT_SIZE;
-    }
-    if (report_size > PLAT_USB_HID_MAX_REPORT_SIZE) {
-        return USB_HID_BUS_ERR_PARAM;
+Status_t UsbHidBus_Init(UsbHidBus_t *p_bus, const UsbHidBus_Config_t *p_cfg) {
+    if ((p_bus == NULL) || (p_cfg == NULL) || !UsbHidHw_IsValid(p_cfg->hw_ops) ||
+        (p_cfg->report_size == 0U) || (p_cfg->rx_storage_buf == NULL) ||
+        (p_cfg->rx_meta_buf == NULL) || (p_cfg->rx_slot_count < 2U)) {
+        return STATUS_ERR_PARAM;
     }
 
     memset(p_bus, 0, sizeof(*p_bus));
     p_bus->config = *p_cfg;
-    p_bus->config.report_size = report_size;
-    p_bus->is_initialized = true;
-    p_bus->is_started = false;
-    return USB_HID_BUS_OK;
+    __atomic_store_n(&p_bus->rx_head, 0U, __ATOMIC_RELAXED);
+    __atomic_store_n(&p_bus->rx_tail, 0U, __ATOMIC_RELAXED);
+    __atomic_store_n(&p_bus->is_started, 0U, __ATOMIC_RELAXED);
+    __atomic_store_n(&p_bus->is_initialized, 1U, __ATOMIC_RELEASE);
+    return STATUS_OK;
 }
 
-UsbHidBus_Result_t UsbHidBus_Start(UsbHidBus_t *p_bus) {
-    if ((p_bus == NULL) || !p_bus->is_initialized) {
-        return USB_HID_BUS_ERR_PARAM;
+Status_t UsbHidBus_Start(UsbHidBus_t *p_bus) {
+    if ((p_bus == NULL) || (__atomic_load_n(&p_bus->is_initialized, __ATOMIC_ACQUIRE) == 0U)) {
+        return STATUS_ERR_PARAM;
     }
-    p_bus->rx_head = 0U;
-    p_bus->rx_tail = 0U;
-    p_bus->is_started = true;
-    return USB_HID_BUS_OK;
+
+    /* 先停用 ISR 入口，再复位游标，最后以 Release 屏障重新开放，消除与中断的竞态 */
+    __atomic_store_n(&p_bus->is_started, 0U, __ATOMIC_RELEASE);
+    __atomic_store_n(&p_bus->rx_head, 0U, __ATOMIC_RELAXED);
+    __atomic_store_n(&p_bus->rx_tail, 0U, __ATOMIC_RELAXED);
+    __atomic_store_n(&p_bus->is_started, 1U, __ATOMIC_RELEASE);
+    return STATUS_OK;
 }
 
-UsbHidBus_Result_t UsbHidBus_Stop(UsbHidBus_t *p_bus) {
-    if ((p_bus == NULL) || !p_bus->is_initialized) {
-        return USB_HID_BUS_ERR_PARAM;
+Status_t UsbHidBus_Stop(UsbHidBus_t *p_bus) {
+    if ((p_bus == NULL) || (__atomic_load_n(&p_bus->is_initialized, __ATOMIC_ACQUIRE) == 0U)) {
+        return STATUS_ERR_PARAM;
     }
-    p_bus->is_started = false;
-    return USB_HID_BUS_OK;
+    __atomic_store_n(&p_bus->is_started, 0U, __ATOMIC_RELEASE);
+    return STATUS_OK;
 }
 
 bool UsbHidBus_IsInitialized(const UsbHidBus_t *p_bus) {
-    return (p_bus != NULL) && p_bus->is_initialized;
+    return (p_bus != NULL) && (__atomic_load_n(&p_bus->is_initialized, __ATOMIC_ACQUIRE) != 0U);
 }
 
 bool UsbHidBus_IsReady(const UsbHidBus_t *p_bus) {
-    return (p_bus != NULL) && p_bus->is_initialized && p_bus->is_started;
+    return (p_bus != NULL) && (__atomic_load_n(&p_bus->is_initialized, __ATOMIC_ACQUIRE) != 0U) &&
+           (__atomic_load_n(&p_bus->is_started, __ATOMIC_ACQUIRE) != 0U);
 }
 
-UsbHidBus_Result_t UsbHidBus_SendReport(UsbHidBus_t *p_bus, const uint8_t *p_data, uint16_t len) {
-    if ((p_bus == NULL) || (p_data == NULL) || (len == 0U) || !p_bus->is_initialized ||
-        !p_bus->is_started || (len > p_bus->config.report_size)) {
-        return USB_HID_BUS_ERR_PARAM;
+Status_t UsbHidBus_Transmit(UsbHidBus_t *p_bus, const uint8_t *p_data, uint16_t len) {
+    if ((p_bus == NULL) || (p_data == NULL) || (len == 0U) || !UsbHidBus_IsReady(p_bus) ||
+        (len > p_bus->config.report_size)) {
+        return STATUS_ERR_PARAM;
     }
 
     if ((p_bus->config.hw_ops->is_tx_ready != NULL) &&
         !p_bus->config.hw_ops->is_tx_ready(p_bus->config.hw_ctx)) {
-        p_bus->stats.tx_busy_rejected++;
-        return USB_HID_BUS_ERR_BUSY;
+        __atomic_fetch_add(&p_bus->stats.tx_busy_rejected, 1U, __ATOMIC_RELAXED);
+        return STATUS_ERR_BUSY;
     }
 
     if (!p_bus->config.hw_ops->send_report(p_bus->config.hw_ctx, p_data, len)) {
-        p_bus->stats.tx_hw_errors++;
-        return USB_HID_BUS_ERR_HARDWARE;
+        __atomic_fetch_add(&p_bus->stats.tx_hw_errors, 1U, __ATOMIC_RELAXED);
+        return STATUS_ERR_HARDWARE;
     }
 
-    p_bus->stats.tx_reports_total++;
-    p_bus->stats.tx_bytes_total += (uint32_t)len;
-    return USB_HID_BUS_OK;
+    __atomic_fetch_add(&p_bus->stats.tx_reports_total, 1U, __ATOMIC_RELAXED);
+    __atomic_fetch_add(&p_bus->stats.tx_bytes_total, (uint32_t)len, __ATOMIC_RELAXED);
+    return STATUS_OK;
 }
 
-UsbHidBus_Result_t UsbHidBus_PopRxReport(UsbHidBus_t *p_bus, UsbHidBus_Report_t *p_out_report) {
-    if ((p_bus == NULL) || (p_out_report == NULL) || !p_bus->is_initialized) {
-        return USB_HID_BUS_ERR_PARAM;
+bool UsbHidBus_Receive(UsbHidBus_t *p_bus, uint8_t *p_out_data, uint16_t max_len,
+                       uint16_t *p_out_len, uint32_t *p_out_timestamp_ms) {
+    if ((p_bus == NULL) || (p_out_data == NULL) || (max_len == 0U) ||
+        !UsbHidBus_IsInitialized(p_bus)) {
+        return false;
     }
 
-    const size_t tail = p_bus->rx_tail;
-    if (tail == p_bus->rx_head) {
-        return USB_HID_BUS_ERR_EMPTY;
+    const size_t tail = __atomic_load_n(&p_bus->rx_tail, __ATOMIC_RELAXED);
+    const size_t head = __atomic_load_n(&p_bus->rx_head, __ATOMIC_ACQUIRE);
+    if (tail == head) {
+        return false;
     }
 
-    *p_out_report = p_bus->rx_ring[tail];
-    p_bus->rx_tail = s_next_slot(tail);
-    return USB_HID_BUS_OK;
+    const UsbHidBus_SlotMeta_t meta = p_bus->config.rx_meta_buf[tail];
+    const uint16_t copy_len = (meta.len <= max_len) ? meta.len : max_len;
+    const uint8_t *slot_ptr =
+        p_bus->config.rx_storage_buf + (tail * (size_t)p_bus->config.report_size);
+    memcpy(p_out_data, slot_ptr, copy_len);
+
+    if (p_out_len != NULL) {
+        *p_out_len = copy_len;
+    }
+    if (p_out_timestamp_ms != NULL) {
+        *p_out_timestamp_ms = meta.timestamp_ms;
+    }
+
+    const size_t next_tail = usbhid_nextSlot(tail, p_bus->config.rx_slot_count);
+    __atomic_store_n(&p_bus->rx_tail, next_tail, __ATOMIC_RELEASE);
+    return true;
 }
 
 size_t UsbHidBus_GetRxPendingCount(const UsbHidBus_t *p_bus) {
-    if ((p_bus == NULL) || !p_bus->is_initialized) {
+    if ((p_bus == NULL) || !UsbHidBus_IsInitialized(p_bus)) {
         return 0U;
     }
-    const size_t cap = PLAT_USB_HID_RX_QUEUE_DEPTH + 1U;
-    const size_t head = p_bus->rx_head;
-    const size_t tail = p_bus->rx_tail;
+    const size_t cap = p_bus->config.rx_slot_count;
+    const size_t head = __atomic_load_n(&p_bus->rx_head, __ATOMIC_ACQUIRE);
+    const size_t tail = __atomic_load_n(&p_bus->rx_tail, __ATOMIC_ACQUIRE);
     return (head >= tail) ? (head - tail) : (cap - (tail - head));
 }
 
 void UsbHidBus_FlushRx(UsbHidBus_t *p_bus) {
-    if ((p_bus == NULL) || !p_bus->is_initialized) {
+    if ((p_bus == NULL) || !UsbHidBus_IsInitialized(p_bus)) {
         return;
     }
-    p_bus->rx_tail = p_bus->rx_head;
+    const size_t head = __atomic_load_n(&p_bus->rx_head, __ATOMIC_ACQUIRE);
+    __atomic_store_n(&p_bus->rx_tail, head, __ATOMIC_RELEASE);
 }
 
-void UsbHidBus_RegisterRxNotifyCallback(UsbHidBus_t *p_bus, UsbHidBus_RxNotifyCallback_t cb,
-                                        void *user_ctx) {
-    if ((p_bus == NULL) || !p_bus->is_initialized) {
+void UsbHidBus_BindRxNotify(UsbHidBus_t *p_bus, UsbHidBus_RxNotifyCallback_t cb, void *user_ctx) {
+    if ((p_bus == NULL) || !UsbHidBus_IsInitialized(p_bus)) {
         return;
     }
-    p_bus->rx_notify_cb = cb;
-    p_bus->rx_cb_ctx = user_ctx;
+    __atomic_store_n(&p_bus->rx_cb_ctx, user_ctx, __ATOMIC_RELAXED);
+    __atomic_store_n(&p_bus->rx_notify_cb, cb, __ATOMIC_RELEASE);
 }
 
 void UsbHidBus_GetStats(const UsbHidBus_t *p_bus, UsbHidBus_Stats_t *p_out_stats) {
-    if ((p_bus == NULL) || (p_out_stats == NULL) || !p_bus->is_initialized) {
+    if ((p_bus == NULL) || (p_out_stats == NULL) || !UsbHidBus_IsInitialized(p_bus)) {
         return;
     }
-    *p_out_stats = p_bus->stats;
+    p_out_stats->tx_reports_total =
+        __atomic_load_n(&p_bus->stats.tx_reports_total, __ATOMIC_RELAXED);
+    p_out_stats->tx_bytes_total = __atomic_load_n(&p_bus->stats.tx_bytes_total, __ATOMIC_RELAXED);
+    p_out_stats->tx_busy_rejected =
+        __atomic_load_n(&p_bus->stats.tx_busy_rejected, __ATOMIC_RELAXED);
+    p_out_stats->tx_hw_errors = __atomic_load_n(&p_bus->stats.tx_hw_errors, __ATOMIC_RELAXED);
+    p_out_stats->rx_reports_total =
+        __atomic_load_n(&p_bus->stats.rx_reports_total, __ATOMIC_RELAXED);
+    p_out_stats->rx_bytes_total = __atomic_load_n(&p_bus->stats.rx_bytes_total, __ATOMIC_RELAXED);
+    p_out_stats->rx_overflow_dropped =
+        __atomic_load_n(&p_bus->stats.rx_overflow_dropped, __ATOMIC_RELAXED);
 }
 
 void UsbHidBus_ResetStats(UsbHidBus_t *p_bus) {
-    if ((p_bus == NULL) || !p_bus->is_initialized) {
+    if ((p_bus == NULL) || !UsbHidBus_IsInitialized(p_bus)) {
         return;
     }
-    memset(&p_bus->stats, 0, sizeof(p_bus->stats));
+    __atomic_store_n(&p_bus->stats.tx_reports_total, 0U, __ATOMIC_RELAXED);
+    __atomic_store_n(&p_bus->stats.tx_bytes_total, 0U, __ATOMIC_RELAXED);
+    __atomic_store_n(&p_bus->stats.tx_busy_rejected, 0U, __ATOMIC_RELAXED);
+    __atomic_store_n(&p_bus->stats.tx_hw_errors, 0U, __ATOMIC_RELAXED);
+    __atomic_store_n(&p_bus->stats.rx_reports_total, 0U, __ATOMIC_RELAXED);
+    __atomic_store_n(&p_bus->stats.rx_bytes_total, 0U, __ATOMIC_RELAXED);
+    __atomic_store_n(&p_bus->stats.rx_overflow_dropped, 0U, __ATOMIC_RELAXED);
 }
 
 void UsbHidBus_OnRxReport_ISR(UsbHidBus_t *p_bus, const uint8_t *p_report, uint16_t len,
                               uint32_t now_ms) {
-    if ((p_bus == NULL) || (p_report == NULL) || (len == 0U) || !p_bus->is_initialized ||
-        !p_bus->is_started) {
+    if ((p_bus == NULL) || (p_report == NULL) || (len == 0U) ||
+        (__atomic_load_n(&p_bus->is_initialized, __ATOMIC_ACQUIRE) == 0U) ||
+        (__atomic_load_n(&p_bus->is_started, __ATOMIC_ACQUIRE) == 0U)) {
         return;
     }
 
     const uint16_t copy_len = (len <= p_bus->config.report_size) ? len : p_bus->config.report_size;
 
-    const size_t head = p_bus->rx_head;
-    const size_t next = s_next_slot(head);
-    if (next == p_bus->rx_tail) {
-        p_bus->stats.rx_overflow_dropped++;
+    const size_t head = __atomic_load_n(&p_bus->rx_head, __ATOMIC_RELAXED);
+    const size_t next = usbhid_nextSlot(head, p_bus->config.rx_slot_count);
+    const size_t tail = __atomic_load_n(&p_bus->rx_tail, __ATOMIC_ACQUIRE);
+
+    if (next == tail) {
+        __atomic_fetch_add(&p_bus->stats.rx_overflow_dropped, 1U, __ATOMIC_RELAXED);
     } else {
-        memcpy(p_bus->rx_ring[head].data, p_report, copy_len);
-        p_bus->rx_ring[head].len = copy_len;
-        p_bus->rx_ring[head].timestamp_ms = now_ms;
-        p_bus->rx_head = next;
-        p_bus->stats.rx_reports_total++;
-        p_bus->stats.rx_bytes_total += (uint32_t)copy_len;
+        uint8_t *slot_ptr =
+            p_bus->config.rx_storage_buf + (head * (size_t)p_bus->config.report_size);
+        memcpy(slot_ptr, p_report, copy_len);
+        p_bus->config.rx_meta_buf[head].len = copy_len;
+        p_bus->config.rx_meta_buf[head].timestamp_ms = now_ms;
+        __atomic_store_n(&p_bus->rx_head, next, __ATOMIC_RELEASE);
+
+        __atomic_fetch_add(&p_bus->stats.rx_reports_total, 1U, __ATOMIC_RELAXED);
+        __atomic_fetch_add(&p_bus->stats.rx_bytes_total, (uint32_t)copy_len, __ATOMIC_RELAXED);
     }
 
-    if (p_bus->rx_notify_cb != NULL) {
-        p_bus->rx_notify_cb(p_bus->rx_cb_ctx, p_report, copy_len, now_ms);
+    UsbHidBus_RxNotifyCallback_t cb = __atomic_load_n(&p_bus->rx_notify_cb, __ATOMIC_ACQUIRE);
+    if (cb != NULL) {
+        void *cb_ctx = __atomic_load_n(&p_bus->rx_cb_ctx, __ATOMIC_RELAXED);
+        cb(cb_ctx, p_report, copy_len, now_ms);
     }
 }

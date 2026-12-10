@@ -248,7 +248,7 @@ gtest_discover_tests(test_motion TEST_PREFIX "sdk.motion.")
 add_executable(test_motion_algos_c
     components/motion/test_motion_algos_c.c
 )
-target_link_libraries(test_motion_algos_c PRIVATE sdk::motion)
+target_link_libraries(test_motion_algos_c PRIVATE sdk::motion_algo)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(test_motion_algos_c PRIVATE -Wall -Wextra -Werror -pedantic-errors)
 endif()

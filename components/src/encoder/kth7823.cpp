@@ -67,12 +67,8 @@ void Kth7823::poll(uint32_t now_ms) noexcept {
     no_fb_cnt_ = 0U;
     fault_mask_ &= static_cast<uint8_t>(~static_cast<uint8_t>(Kth7823Fault::NoFeedback));
 
-    /* 上电未就绪暂态忽略 (0x0000 / 0xFFFF) */
-    if (!first_sample_done_ && (raw == kRawStartupZero || raw == kRawDisconnectHigh)) {
-        return;
-    }
-
-    if (raw == kRawDisconnectHigh) {
+    /* 断线 (0xFFFF) 或上电阶段持续读回 0x0000 均纳入断线消抖计数，防止上电即断线永久盲区 */
+    if ((raw == kRawDisconnectHigh) || (!first_sample_done_ && (raw == kRawStartupZero))) {
         if (disc_cnt_ < 255U) {
             ++disc_cnt_;
         }

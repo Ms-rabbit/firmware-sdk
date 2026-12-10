@@ -1,14 +1,16 @@
 /*!
     \file       usb_hid_bus.h
     \brief      通用无 OS 依赖 USB CustomHID 逻辑总线中间件 (C11 / C++17 通用)
-    \details    1. 100% 纯 C11，零 STM32/FreeRTOS 依赖，裸机与 RTOS 均直接可用；
-                2. 内置零堆静态单写单读 (ISR 写 / 任务读) 接收报文环形队列与发送状态统计；
-                3. 支持在 ISR 中调用 UsbHidBus_OnRxReport_ISR() 入队并触发可选 rx_notify_cb，
-                   彻底解耦底层 USB 驱动与上层业务协议。
+    \details    1. 100% 纯 C11，零 STM32/FreeRTOS 依赖，统一返回 Status_t；
+                2. 支持调用方注入任意报文尺寸（如 FS 64B / HS 512B）与静态环形槽位缓冲，
+                   同一工程可共存多种尺寸实例且零堆分配；
+                3. SPSC 环形游标与状态统计采用 Acquire/Release 原子内存屏障，保障 Cortex-M4/M7/M33
+                   ISR 写 / 任务读并发安全。
 */
 #ifndef PLAT_BUS_USB_HID_BUS_H
 #define PLAT_BUS_USB_HID_BUS_H
 
+#include "plat/base/status.h"
 #include "plat/bus/usb_hid_bus_hw.h"
 #include <stdbool.h>
 #include <stddef.h>
@@ -18,28 +20,13 @@
 extern "C" {
 #endif
 
-#ifndef PLAT_USB_HID_MAX_REPORT_SIZE
-#define PLAT_USB_HID_MAX_REPORT_SIZE (64U) /*!< 单包 HID 报文最大长度 (字节) */
-#endif
-
-#ifndef PLAT_USB_HID_RX_QUEUE_DEPTH
-#define PLAT_USB_HID_RX_QUEUE_DEPTH (8U) /*!< 静态接收环形队列深度 (报文包数) */
-#endif
-
-typedef enum {
-    USB_HID_BUS_OK = 0,
-    USB_HID_BUS_ERR_PARAM,
-    USB_HID_BUS_ERR_BUSY,
-    USB_HID_BUS_ERR_HARDWARE,
-    USB_HID_BUS_ERR_EMPTY
-} UsbHidBus_Result_t;
-
+/*! \brief 单个接收环形槽位的长度与时间戳元数据 */
 typedef struct {
-    uint8_t data[PLAT_USB_HID_MAX_REPORT_SIZE];
     uint16_t len;
     uint32_t timestamp_ms;
-} UsbHidBus_Report_t;
+} UsbHidBus_SlotMeta_t;
 
+/*! \brief USB CustomHID 总线运行时统计（全部按原子计数器维护） */
 typedef struct {
     uint32_t tx_reports_total;
     uint32_t tx_bytes_total;
@@ -50,45 +37,50 @@ typedef struct {
     uint32_t rx_overflow_dropped;
 } UsbHidBus_Stats_t;
 
+/*! \brief USB OUT 中断到达后的可选轻量通知回调（勿在回调内执行阻塞操作） */
 typedef void (*UsbHidBus_RxNotifyCallback_t)(void *user_ctx, const uint8_t *report, uint16_t len,
                                              uint32_t timestamp_ms);
 
+/*! \brief USB CustomHID 总线初始化配置（由调用方注入静态存储区，支持 FS 64B / HS 512B 共存） */
 typedef struct {
     const UsbHidHwOps_t *hw_ops; /*!< 底层 USB HID 硬件操作表 (必填) */
     void *hw_ctx; /*!< 透传给 hw_ops 的实例上下文 (可为 NULL) */
-    uint16_t report_size; /*!< 单包最大有效字节数 (0 表示默认 PLAT_USB_HID_MAX_REPORT_SIZE) */
+    uint16_t report_size; /*!< 单包最大字节数 (>0，例如 FS 为 64，HS 为 512) */
+    uint8_t
+        *rx_storage_buf; /*!< 调用方提供的静态接收载荷区 (长度 >= rx_slot_count * report_size) */
+    UsbHidBus_SlotMeta_t *rx_meta_buf; /*!< 调用方提供的静态元数据数组 (元素数 >= rx_slot_count) */
+    size_t rx_slot_count; /*!< 环形槽位总数 (>= 2，可用队列深度为 rx_slot_count - 1) */
 } UsbHidBus_Config_t;
 
 typedef struct {
     UsbHidBus_Config_t config;
 
-    /* 静态接收报文环形队列 (ISR 单写 rx_head，任务单读 rx_tail) */
-    UsbHidBus_Report_t rx_ring[PLAT_USB_HID_RX_QUEUE_DEPTH + 1U];
-    volatile size_t rx_head;
-    volatile size_t rx_tail;
+    /* SPSC 接收环形队列游标（在 .c 中通过 Acquire/Release 原子操作访问） */
+    size_t rx_head;
+    size_t rx_tail;
 
     UsbHidBus_RxNotifyCallback_t rx_notify_cb;
     void *rx_cb_ctx;
 
     UsbHidBus_Stats_t stats;
-    bool is_initialized;
-    bool is_started;
+    uint32_t is_initialized;
+    uint32_t is_started;
 } UsbHidBus_t;
 
-UsbHidBus_Result_t UsbHidBus_Init(UsbHidBus_t *p_bus, const UsbHidBus_Config_t *p_cfg);
-UsbHidBus_Result_t UsbHidBus_Start(UsbHidBus_t *p_bus);
-UsbHidBus_Result_t UsbHidBus_Stop(UsbHidBus_t *p_bus);
+Status_t UsbHidBus_Init(UsbHidBus_t *p_bus, const UsbHidBus_Config_t *p_cfg);
+Status_t UsbHidBus_Start(UsbHidBus_t *p_bus);
+Status_t UsbHidBus_Stop(UsbHidBus_t *p_bus);
 
 bool UsbHidBus_IsInitialized(const UsbHidBus_t *p_bus);
 bool UsbHidBus_IsReady(const UsbHidBus_t *p_bus);
 
-UsbHidBus_Result_t UsbHidBus_SendReport(UsbHidBus_t *p_bus, const uint8_t *p_data, uint16_t len);
-UsbHidBus_Result_t UsbHidBus_PopRxReport(UsbHidBus_t *p_bus, UsbHidBus_Report_t *p_out_report);
+Status_t UsbHidBus_Transmit(UsbHidBus_t *p_bus, const uint8_t *p_data, uint16_t len);
+bool UsbHidBus_Receive(UsbHidBus_t *p_bus, uint8_t *p_out_data, uint16_t max_len,
+                       uint16_t *p_out_len, uint32_t *p_out_timestamp_ms);
 size_t UsbHidBus_GetRxPendingCount(const UsbHidBus_t *p_bus);
 void UsbHidBus_FlushRx(UsbHidBus_t *p_bus);
 
-void UsbHidBus_RegisterRxNotifyCallback(UsbHidBus_t *p_bus, UsbHidBus_RxNotifyCallback_t cb,
-                                        void *user_ctx);
+void UsbHidBus_BindRxNotify(UsbHidBus_t *p_bus, UsbHidBus_RxNotifyCallback_t cb, void *user_ctx);
 
 void UsbHidBus_GetStats(const UsbHidBus_t *p_bus, UsbHidBus_Stats_t *p_out_stats);
 void UsbHidBus_ResetStats(UsbHidBus_t *p_bus);

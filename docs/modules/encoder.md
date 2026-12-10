@@ -21,3 +21,13 @@
 - **禁止绕过总线锁**：不再对外暴露独立 `ma600_protocol` 自由函数层，所有寄存器读写统一经 `Ma600::readReg()` / `writeReg()` 并自动由 `BusGuard` 防止与 DMA 采样冲突。
 - **多颗 MA600 共存**：只需一份驻留 Flash `.rodata` 的 `const Ma600HwOps_t`，为每颗编码器传入不同的 `ctx`（例如 SPI + CSN 句柄）即可独立实例化。
 - **仅阻塞轮询板卡**：可将 `start_dma_transfer` / `is_dma_busy` 置 `NULL`，使用 `readAngle()` 周期读取。
+
+
+## 2. `sdk::encoder::Kth7823`（16-bit SPI 磁编码器驱动）
+
+- **头文件**：`sdk/encoder/kth7823_hw.h`、`sdk/encoder/kth7823.hpp`
+- **CMake Target**：`sdk::encoder`
+- **核心特性**：
+  - 实现 `IEncoder` 契约，支持单 MCU 多实例挂载；
+  - 内置上电与运行态断线消抖（`0xFFFF` / 持续 `0x0000`）、无应答计数、单步物理跳变滤除与机械零偏归一化；
+  - 仅在完成首次有效采样且无故障时 `isOnline()` 才返回 `true`，彻底避免上电即断线误报在线。

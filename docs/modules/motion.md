@@ -78,3 +78,12 @@ void controlTick1kHz(uint32_t now_ms) {
     axis1.tick(now_ms); // 纯电机轴便捷入口
 }
 ```
+
+
+## 2. `sdk::motion_algo`（独立纯 C11 通用运动控制算法库）
+
+- **头文件**：
+  - `sdk/motion/pid_controller.h`：测量值微分 + 一阶低通 PID，防首帧微分尖峰，支持任意 `wrap_period` 过零归一化；
+  - `sdk/motion/quintic_scurve.h`：量纲无关 C2 连续五次多项式 S 曲线规划器；
+  - `sdk/motion/admittance_controller.h`：量纲无关二阶导纳柔顺控制器，支持双向与单向可配限幅、一阶退化、无符号防回绕与 NaN 自动冻结。
+- **CMake Target**：`sdk::motion_algo`（纯 C11，仅依赖 `plat::base`，可供纯 C 工程独立链接；同时已被 `sdk::motion` 公开传递依赖）。

@@ -48,7 +48,7 @@ static void dummy_rgb(void *ctx, bool r, bool g, bool b) {
 int main(void) {
     const Kth7823HwOps_t kth_ops = {NULL, dummy_kth_xfer};
     const Tmc6460HwOps_t tmc_ops = {NULL, dummy_tmc_xfer, NULL, NULL};
-    const PwmMotorHwOps_t pwm_ops = {NULL, dummy_pwm_en, dummy_pwm_dir, dummy_pwm_duty};
+    const PwmMotorHwOps_t pwm_ops = {NULL, dummy_pwm_en, dummy_pwm_dir, dummy_pwm_duty, NULL};
     const TempHwOps_t temp_ops = {NULL, dummy_temp_adc};
     const PwmFanHwOps_t fan_ops = {NULL, dummy_pwm_duty};
     const RgbLedHwOps_t rgb_ops = {dummy_rgb};
