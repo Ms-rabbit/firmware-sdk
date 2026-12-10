@@ -28,9 +28,24 @@ typedef struct {
     float current_ref_vel; /*!< 当前周期插补参考速度前馈 (单位/s) */
 } Sdk_QuinticScurve_t;
 
+/*!
+    \brief  规划一条 C2 连续的五次多项式 S 型轨迹（量纲无关）
+    \param  sc         规划器实例指针
+    \param  start_pos  起点位置
+    \param  target_pos 目标位置
+    \param  max_vel    允许的最大速度幅值（单位/s，须 > 0）
+    \param  max_acc    允许的最大加速度幅值（单位/s^2，须 > 0）
+    \return STATUS_OK 成功；STATUS_ERR_PARAM 参数非法；STATUS_ERR_RANGE 含 NaN/Inf
+*/
 Status_t Sdk_Scurve_Plan(Sdk_QuinticScurve_t *sc, float start_pos, float target_pos, float max_vel,
                          float max_acc);
 
+/*!
+    \brief  推进五次 S 曲线插补一个时间步，更新 current_ref_pos 与 current_ref_vel
+    \param  sc   规划器实例指针
+    \param  dt_s 控制周期步长（s，须 >= 0）
+    \return STATUS_OK 成功；STATUS_ERR_PARAM 指针为空或 dt_s < 0；STATUS_ERR_RANGE 出现 NaN/Inf
+*/
 Status_t Sdk_Scurve_Step(Sdk_QuinticScurve_t *sc, float dt_s);
 
 #ifdef __cplusplus

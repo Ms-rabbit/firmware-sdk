@@ -44,22 +44,33 @@ class Kth7823 final : public IEncoder {
     Kth7823 &operator=(Kth7823 &&) = delete;
 
     /* 1. IEncoder 接口实现 */
+    /*! \brief 校验硬件操作表并初始化 KTH7823 驱动状态（复位故障计数与采样标志） */
     bool init() noexcept override;
+    /*! \brief 执行一次 16-bit SPI 采样，更新断线/无应答/异常跳变消抖状态 */
     void poll(uint32_t now_ms) noexcept override;
+    /*! \brief 读取最新归一化编码器读数（仅在首次有效采样且无故障时返回 true） */
     bool read(EncoderReading &out) const noexcept override;
+    /*! \brief 查询编码器是否在线（须已初始化、已完成首次有效采样且无活动故障） */
     bool isOnline() const noexcept override {
         return initialized_ && first_sample_done_ && (fault_mask_ == 0U);
     }
 
     /* 2. 配置与标零接口 */
+    /*! \brief 在线更新机械零点偏置 (0..65535 LSB) */
     void setZeroOffset(uint16_t offset_lsb) noexcept { cfg_.zero_offset_lsb = offset_lsb; }
+    /*! \brief 获取当前机械零点偏置 (LSB) */
     uint16_t zeroOffset() const noexcept { return cfg_.zero_offset_lsb; }
+    /*! \brief 清除故障位掩码与消抖计数器 */
     void clearFault() noexcept;
 
     /* 3. 状态查询 */
+    /*! \brief 获取最近一次有效采样的原始 16-bit 码值 */
     uint16_t rawAngleLsb() const noexcept { return last_valid_raw_; }
+    /*! \brief 获取扣除零偏与方向后的相对角度（单位：度，范围 [-180, +180)） */
     float angleDeg() const noexcept;
+    /*! \brief 获取扣除零偏与方向后的相对角度（单位：微弧度 urad） */
     int32_t angleUrad() const noexcept;
+    /*! \brief 获取当前故障位掩码（Kth7823Fault 按位或） */
     uint8_t faultMask() const noexcept { return fault_mask_; }
 
    private:

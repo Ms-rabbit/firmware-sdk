@@ -53,15 +53,23 @@ class NtcSensor final {
     NtcSensor(NtcSensor &&) = delete;
     NtcSensor &operator=(NtcSensor &&) = delete;
 
+    /*! \brief 校验硬件表与分压参数，复位滤波状态与热保护等级 */
     bool init() noexcept;
+    /*! \brief 通过底层硬件回调读取一次原始 ADC 并更新温度与热保护等级 */
     bool sample() noexcept;
+    /*! \brief 直接喂入原始 ADC 采样值，执行可选卡尔曼滤波、B 值换算与热保护评估 */
     float updateFromRawAdc(uint16_t raw_adc) noexcept;
 
+    /*! \brief 在线更新 1D 卡尔曼滤波过程噪声 Q 与观测噪声 R（仅接受正有限值） */
     void setKalmanNoise(float q, float r) noexcept;
 
+    /*! \brief 获取滤波后的原始 ADC 数值 */
     float filteredRawAdc() const noexcept { return x_; }
+    /*! \brief 获取当前换算得到的摄氏温度 (°C) */
     float temperatureDegC() const noexcept { return temp_deg_c_; }
+    /*! \brief 获取当前迟滞三级热保护等级 */
     ThermalLevel thermalLevel() const noexcept { return level_; }
+    /*! \brief 查询最近一次采样是否处于合法 ADC 量程内 */
     bool isValid() const noexcept { return valid_; }
 
    private:

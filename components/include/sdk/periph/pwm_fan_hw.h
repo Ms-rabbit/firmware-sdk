@@ -21,6 +21,7 @@ typedef struct {
     void (*set_duty_permille)(void *ctx, uint16_t permille);
 } PwmFanHwOps_t;
 
+/*! \brief 校验 PWM 风扇硬件操作表必填回调是否完备 */
 static inline bool PwmFanHw_IsValid(const PwmFanHwOps_t *ops) {
     return (ops != NULL) && (ops->set_duty_permille != NULL);
 }

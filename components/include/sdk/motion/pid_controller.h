@@ -38,8 +38,21 @@ typedef struct {
     bool initialized; /*!< 是否已完成首帧测量同步（防止首帧微分尖峰） */
 } Sdk_PidController_t;
 
+/*!
+    \brief  初始化/复位 PID 控制器内部状态（清零积分/微分与首帧同步标志）
+    \param  pid 控制器实例指针（调用前需填好增益、限幅与采样周期参数）
+    \return STATUS_OK 成功；STATUS_ERR_PARAM 空指针
+*/
 Status_t Sdk_Pid_Init(Sdk_PidController_t *pid);
 
+/*!
+    \brief  执行单步 PID 闭环计算（防首帧微分尖峰、支持任意周期过零与防 NaN 保护）
+    \param  pid         控制器实例指针
+    \param  setpoint    目标设定值
+    \param  measurement 当前传感器实测值
+    \param  out_cmd     输出限幅后的控制量
+    \return STATUS_OK 成功；STATUS_ERR_PARAM 参数非法；STATUS_ERR_RANGE 输入或计算出现 NaN/Inf
+*/
 Status_t Sdk_Pid_Update(Sdk_PidController_t *pid, float setpoint, float measurement,
                         float *out_cmd);
 

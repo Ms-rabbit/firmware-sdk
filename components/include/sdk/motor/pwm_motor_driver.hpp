@@ -34,21 +34,33 @@ class PwmMotorDriver final : public IMotorDriver {
     PwmMotorDriver &operator=(PwmMotorDriver &&) = delete;
 
     /* 1. IMotorDriver 接口 */
+    /*! \brief 校验硬件表与配置，将占空比清零并关断功率输出，进入 Standby 态 */
     InitResult init() noexcept override;
+    /*! \brief 刷新时间戳并检查指令看门狗超时（超时自动切断输出并进入 Fault） */
     void poll(uint32_t now_ms) noexcept override;
+    /*! \brief 下发开环力矩/占空比努力值（仅接受 ControlMode::Current，拒绝位置/速度模式） */
     SendResult submit(const Command &cmd) noexcept override;
+    /*! \brief 占空比清零后使能功率级，进入 Enabled 态 */
     SendResult enable() noexcept override;
+    /*! \brief 占空比清零并关断功率级（滑行卸力），恢复至 Standby 态 */
     SendResult disable() noexcept override;
+    /*! \brief 占空比清零并触发可选主动刹车（无 brake 回调时回退为关断使能），进入 Stop 态 */
     SendResult stop() noexcept override;
+    /*! \brief 清除看门狗故障码并恢复至 Standby 态 */
     SendResult clearFault() noexcept override;
+    /*! \brief 读取电机状态快照（开环无电流采样时不伪造 current_ma） */
     bool readState(MotorState &out) const noexcept override;
+    /*! \brief 获取当前驱动生命周期状态机状态 */
     ControlState controlState() const noexcept override { return state_; }
+    /*! \brief 查询驱动是否已初始化且未处于 Fault 状态 */
     bool isOnline() const noexcept override {
         return initialized_ && state_ != ControlState::Fault;
     }
 
     /* 2. 查询当前输出状态 */
+    /*! \brief 获取当前已下发的 PWM 占空比千分比 (0..1000) */
     uint16_t appliedDutyPermille() const noexcept { return applied_duty_permille_; }
+    /*! \brief 获取当前已下发的硬件方向引脚电平 (true: 正向) */
     bool appliedForward() const noexcept { return applied_forward_; }
 
    private:

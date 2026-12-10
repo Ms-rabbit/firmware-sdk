@@ -32,7 +32,9 @@ class RgbLed final {
     RgbLed(RgbLed &&) = delete;
     RgbLed &operator=(RgbLed &&) = delete;
 
+    /*! \brief 设置三色指示灯目标颜色并下发至底层 GPIO 回调 */
     bool setColor(RgbColor color) noexcept;
+    /*! \brief 查询当前生效的指示灯颜色 */
     RgbColor currentColor() const noexcept { return color_; }
 
    private:

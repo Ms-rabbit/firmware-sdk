@@ -40,13 +40,44 @@ typedef struct {
     bool initialized; /*!< 是否已完成首帧时间戳初始化 */
 } Sdk_AdmittanceState_t;
 
+/*!
+    \brief  复位导纳控制器状态（清零位移/速度/加速度/滤波力并同步毫秒时间戳）
+    \param  state  状态结构体指针
+    \param  now_ms 当前系统毫秒时间戳
+    \return STATUS_OK 成功；STATUS_ERR_PARAM 空指针
+*/
 Status_t Sdk_Admittance_Reset(Sdk_AdmittanceState_t *state, uint32_t now_ms);
 
+/*!
+    \brief  冻结导纳控制器速度与加速度（保持当前顺应偏移量 x 不突变回弹）
+    \param  state  状态结构体指针
+    \param  now_ms 当前系统毫秒时间戳
+    \return STATUS_OK 成功；STATUS_ERR_PARAM 空指针
+*/
 Status_t Sdk_Admittance_Freeze(Sdk_AdmittanceState_t *state, uint32_t now_ms);
 
+/*!
+    \brief  推进二阶导纳方程一步（支持双向/单向限幅、一阶退化、时间戳防回绕与防 NaN 冻结）
+    \param  state      状态结构体指针
+    \param  params     虚拟质量/阻尼/刚度与限幅参数指针
+    \param  f_meas     当前外力测量值
+    \param  f_ref      期望参考力
+    \param  now_ms     当前系统毫秒时间戳
+    \param  out_offset 输出当前限幅后的顺应偏移量
+    \return STATUS_OK 成功；STATUS_ERR_PARAM 参数非法；STATUS_ERR_RANGE 输入或解算出现 NaN/Inf
+*/
 Status_t Sdk_Admittance_Step(Sdk_AdmittanceState_t *state, const Sdk_AdmittanceParams_t *params,
                              float f_meas, float f_ref, uint32_t now_ms, float *out_offset);
 
+/*!
+    \brief  按恒定斜率将当前顺应偏移量（正/负双向）平滑衰减回零
+    \param  state      状态结构体指针
+    \param  decay_rate 衰减速率幅值（unit/s，须 >= 0）
+    \param  dt_max_s   单步最大步长上限（s，须 > 0）
+    \param  now_ms     当前系统毫秒时间戳
+    \param  out_offset 输出衰减后的顺应偏移量
+    \return STATUS_OK 成功；STATUS_ERR_PARAM 参数非法；STATUS_ERR_RANGE 出现 NaN/Inf
+*/
 Status_t Sdk_Admittance_DecayToZero(Sdk_AdmittanceState_t *state, float decay_rate, float dt_max_s,
                                     uint32_t now_ms, float *out_offset);
 

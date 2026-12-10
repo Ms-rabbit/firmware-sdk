@@ -32,11 +32,17 @@ class PwmFan final {
     PwmFan(PwmFan &&) = delete;
     PwmFan &operator=(PwmFan &&) = delete;
 
+    /*! \brief 校验硬件表与占空比范围，按 stop_below_temp_low 决定初始停转或最低速 */
     bool init() noexcept;
+    /*! \brief 设置风扇占空比千分比（0 彻底停转，非零按 [min_duty, max_duty] 钳位） */
     void setDutyPermille(uint16_t permille) noexcept;
+    /*! \brief 立即将风扇占空比清零彻底停转并复位温控迟滞状态 */
     void stop() noexcept;
+    /*! \brief stop() 的语义别名，彻底关停风扇 */
     void disable() noexcept { stop(); }
+    /*! \brief 按当前最高温度执行带迟滞回差的线性调速（NaN 兜底满速散热） */
     uint16_t updateByTemperature(float max_temp_deg_c) noexcept;
+    /*! \brief 查询当前生效的风扇占空比千分比 (0..1000) */
     uint16_t currentDutyPermille() const noexcept { return duty_permille_; }
 
    private:

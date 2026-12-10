@@ -60,25 +60,40 @@ class Tmc6460MotorDriver final : public IMotorDriver {
     Tmc6460MotorDriver &operator=(Tmc6460MotorDriver &&) = delete;
 
     /* 1. IMotorDriver 接口 */
+    /*! \brief 校验标度与硬件表、读校验 ChipID、写入可选 init_regs 并切入停机态 */
     InitResult init() noexcept override;
+    /*! \brief 周期轮询实际位置/速度/电流寄存器（按标度换算）与 kStatusFlags 故障标志 */
     void poll(uint32_t now_ms) noexcept override;
+    /*! \brief 下发位置/速度/电流闭环指令（按标度换算并执行电流/速度限幅） */
     SendResult submit(const Command &cmd) noexcept override;
+    /*! \brief 拉高硬件使能脚并进入 Enabled 状态（Fault 态拒绝使能） */
     SendResult enable() noexcept override;
+    /*! \brief 切入停机模式并拉低硬件使能脚（滑行卸力） */
     SendResult disable() noexcept override;
+    /*! \brief 清零目标速度、切入停机模式并拉低使能脚，进入 Stop 锁存态 */
     SendResult stop() noexcept override;
+    /*! \brief 清除通信错误计数、状态标志与 Fault 锁存，恢复至 Standby 态 */
     SendResult clearFault() noexcept override;
+    /*! \brief 读取最近一次 poll() 刷新的电机物理状态快照 */
     bool readState(MotorState &out) const noexcept override;
+    /*! \brief 获取当前驱动生命周期状态机状态 */
     ControlState controlState() const noexcept override { return state_; }
+    /*! \brief 查询驱动是否已初始化且未处于 Fault 状态 */
     bool isOnline() const noexcept override {
         return initialized_ && state_ != ControlState::Fault;
     }
 
     /* 2. 底层寄存器访问原语（6 字节 SPI 帧） */
+    /*! \brief 读取 15-bit 地址的 32-bit TMC6460 寄存器值 */
     bool readRegister(uint16_t addr, uint32_t &out_val) noexcept;
+    /*! \brief 写入 15-bit 地址的 32-bit TMC6460 寄存器值 */
     bool writeRegister(uint16_t addr, uint32_t value) noexcept;
 
+    /*! \brief 获取初始化阶段读回的芯片 ID */
     uint32_t chipId() const noexcept { return chip_id_; }
+    /*! \brief 获取最近一次轮询读回的 kStatusFlags 状态寄存器原始值 */
     uint32_t statusFlags() const noexcept { return status_flags_; }
+    /*! \brief 获取当前连续 SPI 通信失败计数 */
     uint8_t commErrorCount() const noexcept { return comm_err_cnt_; }
 
    private:

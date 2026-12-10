@@ -17,6 +17,7 @@ typedef struct {
     void (*set_channels)(void *ctx, bool r_on, bool g_on, bool b_on);
 } RgbLedHwOps_t;
 
+/*! \brief 校验 RGB LED 硬件操作表必填回调是否完备 */
 static inline bool RgbLedHw_IsValid(const RgbLedHwOps_t *ops) {
     return (ops != NULL) && (ops->set_channels != NULL);
 }
