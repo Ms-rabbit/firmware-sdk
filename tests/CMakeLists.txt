@@ -118,6 +118,24 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 gtest_discover_tests(test_bus TEST_PREFIX "plat.bus.")
 
+add_executable(test_usb_hid_bus_c
+    platform/bus/test_usb_hid_bus_c.c
+)
+target_link_libraries(test_usb_hid_bus_c PRIVATE plat::usb_hid_bus)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(test_usb_hid_bus_c PRIVATE -Wall -Wextra -Werror -pedantic-errors)
+endif()
+add_test(NAME plat.usb_hid_bus.c11_compat COMMAND test_usb_hid_bus_c)
+
+add_executable(test_usb_hid_bus
+    platform/bus/test_usb_hid_bus.cpp
+)
+target_link_libraries(test_usb_hid_bus PRIVATE plat::usb_hid_bus GTest::gtest_main)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(test_usb_hid_bus PRIVATE -Wall -Wextra -Werror)
+endif()
+gtest_discover_tests(test_usb_hid_bus TEST_PREFIX "plat.usb_hid_bus.")
+
 add_executable(test_comm
     platform/comm/test_comm.cpp
 )

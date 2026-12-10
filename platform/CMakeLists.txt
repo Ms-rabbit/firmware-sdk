@@ -78,12 +78,26 @@ target_link_libraries(plat_can_bus
         sdk_internal_warnings
 )
 
+add_library(plat_usb_hid_bus STATIC
+    src/bus/usb_hid_bus.c
+)
+add_library(plat::usb_hid_bus ALIAS plat_usb_hid_bus)
+target_include_directories(plat_usb_hid_bus
+    PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+)
+target_link_libraries(plat_usb_hid_bus
+    PRIVATE
+        sdk_internal_warnings
+)
+
 add_library(plat_bus INTERFACE)
 add_library(plat::bus ALIAS plat_bus)
 target_link_libraries(plat_bus
     INTERFACE
         plat::can_bus
         plat::uart_bus
+        plat::usb_hid_bus
 )
 
 # 6. plat::comm (协议无关表驱动通信核心：CommHub + CanFdTransport + SessionLease)
