@@ -75,11 +75,14 @@ target_link_libraries(sdk_motor
         sdk_internal_warnings
 )
 
-# 7. sdk::motion (C++17 关节运动学融合 + 外环控制器 + 单轴执行器编排)
+# 7. sdk::motion (关节运动学融合 + 外环控制器 + PID / 五次 S 曲线 / 二阶导纳通用算法)
 add_library(sdk_motion STATIC
     src/motion/joint.cpp
     src/motion/joint_controller.cpp
     src/motion/joint_actuator.cpp
+    src/motion/pid_controller.c
+    src/motion/quintic_scurve.c
+    src/motion/admittance_controller.c
 )
 add_library(sdk::motion ALIAS sdk_motion)
 target_include_directories(sdk_motion
