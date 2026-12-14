@@ -106,8 +106,7 @@ float NtcSensor::convertRawToDegC(float adc_val) const noexcept {
         return temp_deg_c_;
     }
 
-    const float inv_t =
-        (1.0f / kNominalTempK) + (std::log(r_ntc / cfg_.r_nominal_ohm) / cfg_.beta_k);
+    const float inv_t = (1.0f / kNominalTempK) + (::logf(r_ntc / cfg_.r_nominal_ohm) / cfg_.beta_k);
     if (inv_t <= 0.0f) {
         return temp_deg_c_;
     }

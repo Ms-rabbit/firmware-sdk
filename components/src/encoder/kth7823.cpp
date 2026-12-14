@@ -11,6 +11,7 @@ namespace {
 constexpr uint16_t kRawDisconnectHigh = 0xFFFFU;
 constexpr uint16_t kRawStartupZero = 0x0000U;
 
+/*! \brief 计算两个 16-bit 磁编原始值在 0..65535 圆周上的最短无符号角距 */
 uint16_t absWrapDelta16(uint16_t a, uint16_t b) noexcept {
     const int16_t diff = static_cast<int16_t>(a - b);
     return (diff >= 0) ? static_cast<uint16_t>(diff) : static_cast<uint16_t>(-diff);

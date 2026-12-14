@@ -63,6 +63,7 @@ TEST(Kth7823Test, ReadsNormalizedAngleAndDetectsPowerOnDisconnect) {
 /* ==================== 2. Tmc6460 Fake & Tests ==================== */
 struct FakeTmcCtx {
     std::unordered_map<uint16_t, uint32_t> regs;
+    uint32_t last_read_reply{0U};
     bool spi_ok{true};
     bool enable_pin{false};
 };
@@ -74,18 +75,21 @@ bool fakeTmcSpi(void *ctx, uint8_t *buf, size_t len) {
     }
     const bool is_write = (buf[0] & 0x80U) != 0U;
     const uint16_t addr =
-        static_cast<uint16_t>((static_cast<uint16_t>(buf[0] & 0x7FU) << 8U) | buf[1]);
+        static_cast<uint16_t>((static_cast<uint16_t>(buf[0] & 0x03U) << 8U) | buf[1]);
+    /* 真实 TMC6460 SPI 流水线：本次移出上一帧准备好的读回复 */
+    const uint32_t reply = c->last_read_reply;
     if (is_write) {
         const uint32_t val = (static_cast<uint32_t>(buf[2]) << 24U) |
                              (static_cast<uint32_t>(buf[3]) << 16U) |
                              (static_cast<uint32_t>(buf[4]) << 8U) | static_cast<uint32_t>(buf[5]);
         c->regs[addr] = val;
+        c->last_read_reply = val;
     } else {
-        const uint32_t val = c->regs[addr];
-        buf[2] = static_cast<uint8_t>((val >> 24U) & 0xFFU);
-        buf[3] = static_cast<uint8_t>((val >> 16U) & 0xFFU);
-        buf[4] = static_cast<uint8_t>((val >> 8U) & 0xFFU);
-        buf[5] = static_cast<uint8_t>(val & 0xFFU);
+        c->last_read_reply = c->regs[addr];
+        buf[2] = static_cast<uint8_t>((reply >> 24U) & 0xFFU);
+        buf[3] = static_cast<uint8_t>((reply >> 16U) & 0xFFU);
+        buf[4] = static_cast<uint8_t>((reply >> 8U) & 0xFFU);
+        buf[5] = static_cast<uint8_t>(reply & 0xFFU);
     }
     return true;
 }
@@ -97,36 +101,57 @@ void fakeTmcEnable(void *ctx, bool en) {
 TEST(Tmc6460MotorDriverTest, InitRegsScalesUnitsAndDetectsStatusFault) {
     FakeTmcCtx ctx{};
     ctx.regs[sdk::motor::tmc6460_reg::kChipId] = 0x64600001U;
+    ctx.regs[sdk::motor::tmc6460_reg::kMccGdrv] = 0x80000000U; /* 模拟上电默认 CHARGE_PUMP_EN=1 */
     ctx.regs[sdk::motor::tmc6460_reg::kFocActualPos] = 100U;
     ctx.regs[sdk::motor::tmc6460_reg::kFocActualVel] = 200U;
-    ctx.regs[sdk::motor::tmc6460_reg::kFocActualCurr] = 50U;
-    ctx.regs[sdk::motor::tmc6460_reg::kStatusFlags] = 0U;
+    ctx.regs[sdk::motor::tmc6460_reg::kFocActualCurr] = (50U << 16U); /* 高 16 位为 Iq */
+    ctx.regs[sdk::motor::tmc6460_reg::kStatusFlags] = 0x00080000U; /* RAMP_V_ZERO=1 属正常静止 */
 
     static constexpr sdk::motor::Tmc6460RegWrite kInitSeq[] = {
-        {0x0010U, 0x00000007U}, /* 示例：极对数寄存器 */
+        {sdk::motor::tmc6460_reg::kMccMotorMotion, (3U << 7U) | 1U, 0x000001FFU, 0U},
     };
 
     const Tmc6460HwOps_t ops{nullptr, fakeTmcSpi, fakeTmcEnable, nullptr};
     sdk::motor::Tmc6460Config cfg{};
     cfg.expected_chip_id = 0x64600001U;
+    cfg.min_current_ma = -400;
     cfg.max_current_ma = 1000;
+    cfg.enable_position_limits = true;
+    cfg.min_position_urad = -1000;
+    cfg.max_position_urad = 300;
     cfg.pos_scale_urad_per_count = 10.0f;
     cfg.vel_scale_urad_s_per_count = 5.0f;
     cfg.curr_scale_ma_per_count = 2.0f;
-    cfg.fault_status_mask = 0x0000000FU;
     cfg.init_regs = kInitSeq;
     cfg.init_reg_count = 1U;
 
     sdk::motor::Tmc6460MotorDriver drv(ops, &ctx, cfg);
     ASSERT_EQ(drv.init(), sdk::motor::InitResult::Success);
-    EXPECT_EQ(ctx.regs[0x0010U], 0x00000007U);
+    /* 验证 BLDC MOTOR_TYPE=3 与 N_POLE_PAIRS=1 未被 init() 末端的 MOTION_MODE=0 覆写 */
+    EXPECT_EQ(ctx.regs[sdk::motor::tmc6460_reg::kMccMotorMotion] & 0x01FFU, (3U << 7U) | 1U);
     EXPECT_EQ(drv.enable(), sdk::motor::SendResult::Queued);
+    /* 验证 enable() 保留 CHARGE_PUMP_EN 并置位 GDRV.DRV_EN_BIT 与 PWM.CHOP=7 */
+    EXPECT_EQ(ctx.regs[sdk::motor::tmc6460_reg::kMccGdrv] & 0x80010000U, 0x80010000U);
+    EXPECT_EQ(ctx.regs[sdk::motor::tmc6460_reg::kMccPwm] & 0x00000007U, 7U);
 
     sdk::motor::Command cmd{};
     cmd.mode = sdk::motor::ControlMode::Current;
-    cmd.current_ma = 2500; /* 限幅 1000mA / (2 mA/count) = 500 counts */
+    cmd.current_ma = 2500; /* 限幅 +1000mA / (2 mA/count) = +500 counts（高 16 位） */
     EXPECT_EQ(drv.submit(cmd), sdk::motor::SendResult::Queued);
-    EXPECT_EQ(ctx.regs[sdk::motor::tmc6460_reg::kFocTargetCurr], 500U);
+    EXPECT_EQ(static_cast<int16_t>(ctx.regs[sdk::motor::tmc6460_reg::kFocTargetCurr] >> 16U), 500);
+    EXPECT_EQ((ctx.regs[sdk::motor::tmc6460_reg::kMccMotorMotion] >> 9U) & 0x0FU, 2U);
+
+    /* 非对称负向电流限幅：-900mA 应钳位到 -400mA (-200 counts) */
+    cmd.current_ma = -900;
+    EXPECT_EQ(drv.submit(cmd), sdk::motor::SendResult::Queued);
+    EXPECT_EQ(static_cast<int16_t>(ctx.regs[sdk::motor::tmc6460_reg::kFocTargetCurr] >> 16U), -200);
+
+    /* 非对称位置限位：+800 urad 应钳位到 +300 urad (+30 counts) */
+    cmd.mode = sdk::motor::ControlMode::Position;
+    cmd.position_urad = 800;
+    EXPECT_EQ(drv.submit(cmd), sdk::motor::SendResult::Queued);
+    EXPECT_EQ(static_cast<int32_t>(ctx.regs[sdk::motor::tmc6460_reg::kFocTargetPos]), 30);
+    EXPECT_EQ((ctx.regs[sdk::motor::tmc6460_reg::kMccMotorMotion] >> 9U) & 0x0FU, 4U);
 
     drv.poll(100U);
     sdk::motor::MotorState st{};
@@ -134,13 +159,15 @@ TEST(Tmc6460MotorDriverTest, InitRegsScalesUnitsAndDetectsStatusFault) {
     EXPECT_EQ(st.angle_urad, 1000);
     EXPECT_EQ(st.velocity_urad_s, 1000);
     EXPECT_EQ(st.current_ma, 100);
+    EXPECT_EQ(drv.rawTorqueFlux(), (50U << 16U));
+    EXPECT_EQ(drv.controlState(), sdk::motor::ControlState::Running);
 
-    /* 芯片状态寄存器置位过流/过温故障 -> 自动锁存 Fault 并关闭使能脚 */
-    ctx.regs[sdk::motor::tmc6460_reg::kStatusFlags] = 0x00000004U;
+    /* 芯片状态寄存器置位过温故障 OT_FAIL (bit 13 = 0x2000) -> 自动锁存 Fault 并关闭使能脚 */
+    ctx.regs[sdk::motor::tmc6460_reg::kStatusFlags] = 0x00002000U;
     drv.poll(110U);
     EXPECT_EQ(drv.controlState(), sdk::motor::ControlState::Fault);
     EXPECT_FALSE(ctx.enable_pin);
-    EXPECT_EQ(drv.statusFlags(), 0x00000004U);
+    EXPECT_EQ(drv.statusFlags(), 0x00002000U);
 }
 
 /* ==================== 3. PwmMotorDriver Fake & Tests ==================== */

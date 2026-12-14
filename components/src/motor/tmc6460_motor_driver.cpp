@@ -11,81 +11,102 @@ namespace sdk::motor {
 
 namespace {
 
+constexpr uint32_t kMotionModeMask = 0x00001E00U;
+constexpr uint8_t kMotionModeShift = 9U;
 constexpr uint32_t kModeStopped = 0U;
-constexpr uint32_t kModeTorque = 1U;
-constexpr uint32_t kModeVelocity = 2U;
-constexpr uint32_t kModePosition = 3U;
+constexpr uint32_t kModeTorque = 2U;
+constexpr uint32_t kModeVelocity = 3U;
+constexpr uint32_t kModePosition = 4U;
 
-int32_t clampI32(int32_t val, int32_t limit) noexcept {
-    if (limit <= 0) {
+constexpr uint32_t kGdrvDrvEnMask = 0x00010000U;
+constexpr uint8_t kGdrvDrvEnShift = 16U;
+constexpr uint32_t kPwmChopMask = 0x00000007U;
+constexpr uint8_t kPwmChopShift = 0U;
+constexpr uint32_t kPwmChopCenterAligned = 7U;
+constexpr uint32_t kPowerOnWaitMs = 20U;
+
+/*! \brief 将有符号 32 位整数非对称钳位在 [min_val, max_val]（区间非法时返回 0） */
+int32_t clampRangeI32(int32_t val, int32_t min_val, int32_t max_val) noexcept {
+    if (min_val > max_val) {
         return 0;
     }
-    if (val > limit) {
-        return limit;
+    if (val > max_val) {
+        return max_val;
     }
-    if (val < -limit) {
-        return -limit;
+    if (val < min_val) {
+        return min_val;
     }
     return val;
 }
 
+/*! \brief 将芯片寄存器原始计数按标度系数换算为物理量（纯单精度 FPU，带 NaN 与 int32 饱和保护） */
 int32_t scaleToI32(int32_t raw_val, float scale) noexcept {
-    const double scaled = static_cast<double>(raw_val) * static_cast<double>(scale);
+    constexpr float kMaxI32F = 2147483520.0f; /*!< int32 最大可精确表示的单精度浮点上界 */
+    constexpr float kMinI32F = -2147483648.0f;
+    const float scaled = static_cast<float>(raw_val) * scale;
     if (!std::isfinite(scaled)) {
         return 0;
     }
-    if (scaled >= static_cast<double>(std::numeric_limits<int32_t>::max())) {
+    if (scaled >= kMaxI32F) {
         return std::numeric_limits<int32_t>::max();
     }
-    if (scaled <= static_cast<double>(std::numeric_limits<int32_t>::min())) {
+    if (scaled <= kMinI32F) {
         return std::numeric_limits<int32_t>::min();
     }
-    return static_cast<int32_t>(std::llround(scaled));
+    return static_cast<int32_t>(std::lroundf(scaled));
 }
 
+/*! \brief 将物理量指令按标度系数逆换算为芯片寄存器计数（纯单精度 FPU，带 NaN 与 int32 饱和保护） */
 int32_t unscaleToI32(int32_t phys_val, float scale) noexcept {
-    const double raw = static_cast<double>(phys_val) / static_cast<double>(scale);
+    constexpr float kMaxI32F = 2147483520.0f;
+    constexpr float kMinI32F = -2147483648.0f;
+    const float raw = static_cast<float>(phys_val) / scale;
     if (!std::isfinite(raw)) {
         return 0;
     }
-    if (raw >= static_cast<double>(std::numeric_limits<int32_t>::max())) {
+    if (raw >= kMaxI32F) {
         return std::numeric_limits<int32_t>::max();
     }
-    if (raw <= static_cast<double>(std::numeric_limits<int32_t>::min())) {
+    if (raw <= kMinI32F) {
         return std::numeric_limits<int32_t>::min();
     }
-    return static_cast<int32_t>(std::llround(raw));
+    return static_cast<int32_t>(std::lroundf(raw));
 }
 
+/*! \brief 校验标度系数是否为有限正数 */
 bool isValidScale(float scale) noexcept {
     return std::isfinite(scale) && (scale > 0.0f);
 }
 
 }  // namespace
 
-/*! \brief 执行 6 字节 TMC6460 SPI 读寄存器事务并解包 32-bit 数据 */
+/*! \brief 执行 TMC6460 两帧流水线 SPI 读寄存器事务（第 1 帧发地址，第 2 帧移出 32-bit 数据） */
 bool Tmc6460MotorDriver::readRegister(uint16_t addr, uint32_t &out_val) noexcept {
     if (!Tmc6460Hw_IsValid(&hw_)) {
         return false;
     }
 
-    uint8_t frame[6] = {
-        static_cast<uint8_t>((addr >> 8U) & 0x7FU),
-        static_cast<uint8_t>(addr & 0xFFU),
-        0U,
-        0U,
-        0U,
-        0U,
-    };
+    const uint8_t addr_hi = static_cast<uint8_t>((addr >> 8U) & 0x03U);
+    const uint8_t addr_lo = static_cast<uint8_t>(addr & 0xFFU);
 
-    const bool ok = hw_.spi_transfer(ctx_, frame, sizeof(frame));
+    /* 第 1 帧：下发读请求地址（返回的是上一笔事务的数据，丢弃） */
+    uint8_t frame1[6] = {addr_hi, addr_lo, 0U, 0U, 0U, 0U};
+    if (!hw_.spi_transfer(ctx_, frame1, sizeof(frame1))) {
+        recordCommResult(false);
+        return false;
+    }
+
+    /* 第 2 帧：移出目标寄存器 32-bit 大端数据 */
+    uint8_t frame2[6] = {addr_hi, addr_lo, 0U, 0U, 0U, 0U};
+    const bool ok = hw_.spi_transfer(ctx_, frame2, sizeof(frame2));
     recordCommResult(ok);
     if (!ok) {
         return false;
     }
 
-    out_val = (static_cast<uint32_t>(frame[2]) << 24U) | (static_cast<uint32_t>(frame[3]) << 16U) |
-              (static_cast<uint32_t>(frame[4]) << 8U) | static_cast<uint32_t>(frame[5]);
+    out_val = (static_cast<uint32_t>(frame2[2]) << 24U) |
+              (static_cast<uint32_t>(frame2[3]) << 16U) | (static_cast<uint32_t>(frame2[4]) << 8U) |
+              static_cast<uint32_t>(frame2[5]);
     return true;
 }
 
@@ -96,7 +117,7 @@ bool Tmc6460MotorDriver::writeRegister(uint16_t addr, uint32_t value) noexcept {
     }
 
     uint8_t frame[6] = {
-        static_cast<uint8_t>(0x80U | ((addr >> 8U) & 0x7FU)),
+        static_cast<uint8_t>(0x80U | ((addr >> 8U) & 0x03U)),
         static_cast<uint8_t>(addr & 0xFFU),
         static_cast<uint8_t>((value >> 24U) & 0xFFU),
         static_cast<uint8_t>((value >> 16U) & 0xFFU),
@@ -107,6 +128,17 @@ bool Tmc6460MotorDriver::writeRegister(uint16_t addr, uint32_t value) noexcept {
     const bool ok = hw_.spi_transfer(ctx_, frame, sizeof(frame));
     recordCommResult(ok);
     return ok;
+}
+
+/*! \brief 对 TMC6460 寄存器指定位域执行读-改-写，保留其余位配置 */
+bool Tmc6460MotorDriver::writeField(uint16_t addr, uint32_t mask, uint8_t shift,
+                                    uint32_t value) noexcept {
+    uint32_t cur = 0U;
+    if (!readRegister(addr, cur)) {
+        return false;
+    }
+    const uint32_t next = (cur & ~mask) | ((value << shift) & mask);
+    return writeRegister(addr, next);
 }
 
 /*! \brief 记录单次 SPI 通信结果，连续失败达到阈值时锁存 Offline Fault 并关闭使能脚 */
@@ -123,6 +155,7 @@ void Tmc6460MotorDriver::recordCommResult(bool ok) noexcept {
             motor_state_.online = false;
             motor_state_.error_code = static_cast<uint8_t>(MotorFault::Offline);
             state_ = ControlState::Fault;
+            diag_flags_ |= tmc6460_diag::kDriverStateFault;
             if (hw_.set_enable_pin != nullptr) {
                 hw_.set_enable_pin(ctx_, false);
             }
@@ -134,7 +167,10 @@ void Tmc6460MotorDriver::recordCommResult(bool ok) noexcept {
 InitResult Tmc6460MotorDriver::init() noexcept {
     if (!Tmc6460Hw_IsValid(&hw_) || !isValidScale(cfg_.pos_scale_urad_per_count) ||
         !isValidScale(cfg_.vel_scale_urad_s_per_count) ||
-        !isValidScale(cfg_.curr_scale_ma_per_count)) {
+        !isValidScale(cfg_.curr_scale_ma_per_count) ||
+        (cfg_.min_current_ma > cfg_.max_current_ma) ||
+        (cfg_.min_velocity_urad_s > cfg_.max_velocity_urad_s) ||
+        (cfg_.enable_position_limits && (cfg_.min_position_urad > cfg_.max_position_urad))) {
         return InitResult::ParamInvalid;
     }
     if ((cfg_.init_reg_count > 0U) && (cfg_.init_regs == nullptr)) {
@@ -146,11 +182,23 @@ InitResult Tmc6460MotorDriver::init() noexcept {
 
     comm_err_cnt_ = 0U;
     status_flags_ = 0U;
+    chip_events_ = 0U;
+    mcc_status_ = 0U;
+    die_temp_degc_ = 25.0f;
+    last_diag_poll_ms_ = 0U;
+    diag_flags_ = 0U;
+    diag_poll_step_ = 0U;
+    enable_grace_polls_ = 0U;
+    die_temp_valid_ = false;
+    diag_polled_once_ = false;
     state_ = ControlState::Standby;
     motor_state_ = MotorState{};
 
     if (hw_.set_enable_pin != nullptr) {
         hw_.set_enable_pin(ctx_, false);
+    }
+    if (hw_.delay_ms != nullptr) {
+        hw_.delay_ms(ctx_, kPowerOnWaitMs);
     }
 
     uint32_t id = 0U;
@@ -164,17 +212,38 @@ InitResult Tmc6460MotorDriver::init() noexcept {
         return InitResult::HardwareFault;
     }
 
-    /* 执行可选芯片参数初始化寄存器序列（极对数/编码器/PWM/电流环配置） */
+    /* 执行可选芯片参数初始化寄存器序列（支持整寄存器直写、位域读-改-写与延时） */
     for (std::size_t i = 0U; i < cfg_.init_reg_count; ++i) {
-        if (!writeRegister(cfg_.init_regs[i].addr, cfg_.init_regs[i].value)) {
+        const Tmc6460RegWrite &entry = cfg_.init_regs[i];
+        bool ok = false;
+        if (entry.mask == 0xFFFFFFFFU) {
+            ok = writeRegister(entry.addr, entry.value);
+        } else {
+            ok = writeField(entry.addr, entry.mask, 0U, entry.value);
+        }
+        if (!ok) {
             return InitResult::HardwareFault;
+        }
+        if (entry.delay_ms > 0U && hw_.delay_ms != nullptr) {
+            hw_.delay_ms(ctx_, entry.delay_ms);
         }
     }
 
-    if (!writeRegister(tmc6460_reg::kMccMotionMode, kModeStopped)) {
+    if (!writeField(tmc6460_reg::kMccMotorMotion, kMotionModeMask, kMotionModeShift,
+                    kModeStopped)) {
         return InitResult::HardwareFault;
     }
 
+    if (cfg_.poll_thermal_diag) {
+        /* 清除上电复位期间产生的瞬态锁存事件，避免使能后误判 */
+        (void)writeRegister(tmc6460_reg::kEvents, 0xFFFFFFFFU);
+        (void)writeRegister(tmc6460_reg::kMccStatus, 0x01C00000U);
+    }
+
+    raw_pos_ = 0;
+    raw_vel_ = 0;
+    raw_torque_flux_ = 0U;
+    active_motion_mode_ = static_cast<uint8_t>(kModeStopped);
     initialized_ = true;
     motor_state_.online = true;
     return InitResult::Success;
@@ -193,12 +262,15 @@ void Tmc6460MotorDriver::poll(uint32_t now_ms) noexcept {
     if (readRegister(tmc6460_reg::kFocActualPos, pos_raw) &&
         readRegister(tmc6460_reg::kFocActualVel, vel_raw) &&
         readRegister(tmc6460_reg::kFocActualCurr, curr_raw)) {
-        motor_state_.angle_urad =
-            scaleToI32(static_cast<int32_t>(pos_raw), cfg_.pos_scale_urad_per_count);
-        motor_state_.velocity_urad_s =
-            scaleToI32(static_cast<int32_t>(vel_raw), cfg_.vel_scale_urad_s_per_count);
+        raw_pos_ = static_cast<int32_t>(pos_raw);
+        raw_vel_ = static_cast<int32_t>(vel_raw);
+        raw_torque_flux_ = curr_raw;
+        /* FOC_PID_TORQUE_FLUX_ACTUAL (0x0153) 高 16 位为有符号力矩实际电流 Iq */
+        const int16_t torque_raw = static_cast<int16_t>((curr_raw >> 16U) & 0xFFFFU);
+        motor_state_.angle_urad = scaleToI32(raw_pos_, cfg_.pos_scale_urad_per_count);
+        motor_state_.velocity_urad_s = scaleToI32(raw_vel_, cfg_.vel_scale_urad_s_per_count);
         motor_state_.current_ma =
-            scaleToI32(static_cast<int32_t>(curr_raw), cfg_.curr_scale_ma_per_count);
+            scaleToI32(static_cast<int32_t>(torque_raw), cfg_.curr_scale_ma_per_count);
         motor_state_.timestamp_ms = now_ms;
     }
 
@@ -206,18 +278,136 @@ void Tmc6460MotorDriver::poll(uint32_t now_ms) noexcept {
         uint32_t flags = 0U;
         if (readRegister(tmc6460_reg::kStatusFlags, flags)) {
             status_flags_ = flags;
-            if ((flags & cfg_.fault_status_mask) != 0U) {
-                motor_state_.error_code = static_cast<uint8_t>(MotorFault::DriverFault);
-                state_ = ControlState::Fault;
-                if (hw_.set_enable_pin != nullptr) {
-                    hw_.set_enable_pin(ctx_, false);
-                }
+            if ((flags & tmc6460_flag::kGdrvOnState) != 0U) {
+                diag_flags_ |= tmc6460_diag::kGdrvOn;
+            } else {
+                diag_flags_ &= static_cast<uint8_t>(~tmc6460_diag::kGdrvOn);
             }
+            if ((flags & cfg_.fault_status_mask) != 0U) {
+                uint8_t fault_diag_bit = 0U;
+                if ((flags & tmc6460_flag::kOvertempMask) != 0U) {
+                    fault_diag_bit |= tmc6460_diag::kChipHwOvertemp;
+                }
+                if ((flags & tmc6460_flag::kShortUvMask) != 0U) {
+                    fault_diag_bit |= tmc6460_diag::kShortOrUvFault;
+                }
+                latchDriverFault(fault_diag_bit);
+            }
+        }
+    }
+
+    if (cfg_.poll_thermal_diag) {
+        pollThermalDiag(now_ms);
+    }
+}
+
+void Tmc6460MotorDriver::latchDriverFault(uint8_t diag_bit) noexcept {
+    diag_flags_ |= static_cast<uint8_t>(diag_bit | tmc6460_diag::kDriverStateFault);
+    motor_state_.error_code = static_cast<uint8_t>(MotorFault::DriverFault);
+    if (state_ != ControlState::Fault) {
+        state_ = ControlState::Fault;
+        (void)writeField(tmc6460_reg::kMccMotorMotion, kMotionModeMask, kMotionModeShift,
+                         kModeStopped);
+        (void)writeField(tmc6460_reg::kMccGdrv, kGdrvDrvEnMask, kGdrvDrvEnShift, 0U);
+        active_motion_mode_ = static_cast<uint8_t>(kModeStopped);
+        if (hw_.set_enable_pin != nullptr) {
+            hw_.set_enable_pin(ctx_, false);
         }
     }
 }
 
-/*! \brief 拉高使能脚并进入 Enabled 状态（Fault 态拒绝） */
+void Tmc6460MotorDriver::pollThermalDiag(uint32_t now_ms) noexcept {
+    /* 分时轮询：每次只读 1 个诊断寄存器（4 步轮转），避免在单个 1ms 周期内连续 8 次 SPI 阻塞控制环 */
+    const uint32_t period_ms = (cfg_.diag_poll_period_ms == 0U) ? 50U : cfg_.diag_poll_period_ms;
+    if (diag_polled_once_ && ((now_ms - last_diag_poll_ms_) < period_ms)) {
+        return;
+    }
+    last_diag_poll_ms_ = now_ms;
+    diag_polled_once_ = true;
+
+    const bool is_running =
+        (state_ == ControlState::Running) && (active_motion_mode_ != static_cast<uint8_t>(kModeStopped));
+    const uint8_t step = diag_poll_step_;
+    diag_poll_step_ = static_cast<uint8_t>((diag_poll_step_ + 1U) & 0x03U);
+
+    if (step == 0U) {
+        /* Step 0: 读取 0x0084 ADC.TEMP_RAW（高 16 位为有符号片内结温 TEMP_INT） */
+        uint32_t temp_raw = 0U;
+        if (readRegister(tmc6460_reg::kAdcTempRaw, temp_raw)) {
+            const int16_t temp_int = static_cast<int16_t>((temp_raw >> 16U) & 0xFFFFU);
+            constexpr float kLsbToVolt = 1.25f / 32768.0f;
+            constexpr float kVoltOffset = 0.622f;
+            constexpr float kDegPerVolt = 1250.0f / 3.0f;
+            const float tj = (static_cast<float>(temp_int) * kLsbToVolt - kVoltOffset) * kDegPerVolt;
+            if (std::isfinite(tj)) {
+                die_temp_degc_ = tj;
+                die_temp_valid_ = true;
+            }
+        }
+        if (die_temp_valid_) {
+            if (die_temp_degc_ >= cfg_.chip_temp_warn_degc) {
+                diag_flags_ |= tmc6460_diag::kChipTempWarn;
+            } else if (die_temp_degc_ < cfg_.chip_temp_recover_degc) {
+                diag_flags_ &= static_cast<uint8_t>(~tmc6460_diag::kChipTempWarn);
+            }
+            if (die_temp_degc_ >= cfg_.chip_temp_cutoff_degc) {
+                latchDriverFault(tmc6460_diag::kChipTempSoftCutoff);
+            }
+        }
+    } else if (step == 1U) {
+        /* Step 1: 读取 0x0009 CHIP.STATUS_FLAGS（检测 165°C 硬件热关断与运行期短路/欠压） */
+        uint32_t flags = 0U;
+        if (readRegister(tmc6460_reg::kStatusFlags, flags)) {
+            status_flags_ = flags;
+            if ((flags & tmc6460_flag::kGdrvOnState) != 0U) {
+                diag_flags_ |= tmc6460_diag::kGdrvOn;
+            } else {
+                diag_flags_ &= static_cast<uint8_t>(~tmc6460_diag::kGdrvOn);
+            }
+            if ((flags & tmc6460_flag::kOvertempMask) != 0U) {
+                latchDriverFault(tmc6460_diag::kChipHwOvertemp);
+            }
+            if (is_running && ((flags & tmc6460_flag::kShortUvMask) != 0U)) {
+                latchDriverFault(tmc6460_diag::kShortOrUvFault);
+            }
+            /* 仅当显式开启 detect_unexpected_disable 且处于真正运动输出态时才判定异常退使能 */
+            if (cfg_.detect_unexpected_disable && is_running) {
+                if (enable_grace_polls_ > 0U) {
+                    --enable_grace_polls_;
+                } else if ((flags & tmc6460_flag::kGdrvOnState) == 0U) {
+                    latchDriverFault(tmc6460_diag::kUnexpectedDisable);
+                }
+            }
+        }
+    } else if (step == 2U) {
+        /* Step 2: 读取 0x000A CHIP.EVENTS（仅在存在真实故障/过温预警位时置位 kAnyChipEvent，过滤正常状态位 Bit15/Bit25） */
+        uint32_t events = 0U;
+        if (readRegister(tmc6460_reg::kEvents, events)) {
+            chip_events_ = events;
+            constexpr uint32_t kRealChipFaultMask =
+                tmc6460_flag::kShortUvMask | tmc6460_flag::kOvertempMask | tmc6460_flag::kOvertempWarn;
+            if ((events & kRealChipFaultMask) != 0U) {
+                diag_flags_ |= tmc6460_diag::kAnyChipEvent;
+            } else {
+                diag_flags_ &= static_cast<uint8_t>(~tmc6460_diag::kAnyChipEvent);
+            }
+            if (is_running && ((chip_events_ & tmc6460_flag::kOvertempMask) != 0U)) {
+                latchDriverFault(tmc6460_diag::kChipHwOvertemp);
+            }
+            if (is_running && ((chip_events_ & tmc6460_flag::kShortUvMask) != 0U)) {
+                latchDriverFault(tmc6460_diag::kShortOrUvFault);
+            }
+        }
+    } else {
+        /* Step 3: 读取 0x0105 MCC_STATUS（单相过温状态/事件掩码） */
+        uint32_t mcc_st = 0U;
+        if (readRegister(tmc6460_reg::kMccStatus, mcc_st)) {
+            mcc_status_ = mcc_st;
+        }
+    }
+}
+
+/*! \brief 拉高硬件使能脚、置位 GDRV.DRV_EN_BIT 与中心对齐 PWM 并进入 Enabled 状态 */
 SendResult Tmc6460MotorDriver::enable() noexcept {
     if (!initialized_) {
         return SendResult::NotReady;
@@ -225,19 +415,33 @@ SendResult Tmc6460MotorDriver::enable() noexcept {
     if (state_ == ControlState::Fault) {
         return SendResult::Blocked;
     }
+    if (state_ == ControlState::Enabled || state_ == ControlState::Running) {
+        return SendResult::Queued;
+    }
     if (hw_.set_enable_pin != nullptr) {
         hw_.set_enable_pin(ctx_, true);
+    }
+    if (!writeField(tmc6460_reg::kMccGdrv, kGdrvDrvEnMask, kGdrvDrvEnShift, 1U) ||
+        !writeField(tmc6460_reg::kMccPwm, kPwmChopMask, kPwmChopShift, kPwmChopCenterAligned)) {
+        return SendResult::Blocked;
+    }
+    if (cfg_.poll_thermal_diag) {
+        (void)writeRegister(tmc6460_reg::kEvents, 0xFFFFFFFFU);
+        (void)writeRegister(tmc6460_reg::kMccStatus, 0x01C00000U);
+        enable_grace_polls_ = 1U;
     }
     state_ = ControlState::Enabled;
     return SendResult::Queued;
 }
 
-/*! \brief 切入停机模式并拉低使能脚（滑行卸力） */
+/*! \brief 切入停机模式、关闭 GDRV 使能位并拉低硬件使能脚（滑行卸力） */
 SendResult Tmc6460MotorDriver::disable() noexcept {
     if (!initialized_) {
         return SendResult::NotReady;
     }
-    (void)writeRegister(tmc6460_reg::kMccMotionMode, kModeStopped);
+    (void)writeField(tmc6460_reg::kMccMotorMotion, kMotionModeMask, kMotionModeShift, kModeStopped);
+    (void)writeField(tmc6460_reg::kMccGdrv, kGdrvDrvEnMask, kGdrvDrvEnShift, 0U);
+    active_motion_mode_ = static_cast<uint8_t>(kModeStopped);
     if (hw_.set_enable_pin != nullptr) {
         hw_.set_enable_pin(ctx_, false);
     }
@@ -247,13 +451,15 @@ SendResult Tmc6460MotorDriver::disable() noexcept {
     return SendResult::Queued;
 }
 
-/*! \brief 清零目标速度、切入停机模式并进入 Stop 锁存态 */
+/*! \brief 清零目标速度、切入停机模式、关闭 GDRV 使能位并进入 Stop 锁存态 */
 SendResult Tmc6460MotorDriver::stop() noexcept {
     if (!initialized_) {
         return SendResult::NotReady;
     }
     (void)writeRegister(tmc6460_reg::kFocTargetVel, 0U);
-    (void)writeRegister(tmc6460_reg::kMccMotionMode, kModeStopped);
+    (void)writeField(tmc6460_reg::kMccMotorMotion, kMotionModeMask, kMotionModeShift, kModeStopped);
+    (void)writeField(tmc6460_reg::kMccGdrv, kGdrvDrvEnMask, kGdrvDrvEnShift, 0U);
+    active_motion_mode_ = static_cast<uint8_t>(kModeStopped);
     if (hw_.set_enable_pin != nullptr) {
         hw_.set_enable_pin(ctx_, false);
     }
@@ -270,6 +476,12 @@ SendResult Tmc6460MotorDriver::clearFault() noexcept {
     }
     comm_err_cnt_ = 0U;
     status_flags_ = 0U;
+    chip_events_ = 0U;
+    if (cfg_.poll_thermal_diag) {
+        (void)writeRegister(tmc6460_reg::kEvents, 0xFFFFFFFFU);
+        (void)writeRegister(tmc6460_reg::kMccStatus, 0x01C00000U);
+        diag_flags_ &= static_cast<uint8_t>(tmc6460_diag::kGdrvOn | tmc6460_diag::kChipTempWarn);
+    }
     motor_state_.error_code = 0U;
     state_ = ControlState::Standby;
     return SendResult::Queued;
@@ -294,23 +506,51 @@ SendResult Tmc6460MotorDriver::submit(const Command &cmd) noexcept {
     bool ok = false;
     switch (cmd.mode) {
         case ControlMode::Position: {
-            const int32_t raw_pos = unscaleToI32(cmd.position_urad, cfg_.pos_scale_urad_per_count);
-            ok = writeRegister(tmc6460_reg::kMccMotionMode, kModePosition) &&
+            const int32_t target_pos =
+                cfg_.enable_position_limits
+                    ? clampRangeI32(cmd.position_urad, cfg_.min_position_urad,
+                                    cfg_.max_position_urad)
+                    : cmd.position_urad;
+            const int32_t raw_pos = unscaleToI32(target_pos, cfg_.pos_scale_urad_per_count);
+            const bool mode_ok = (active_motion_mode_ == static_cast<uint8_t>(kModePosition)) ||
+                                 writeField(tmc6460_reg::kMccMotorMotion, kMotionModeMask,
+                                            kMotionModeShift, kModePosition);
+            if (mode_ok) {
+                active_motion_mode_ = static_cast<uint8_t>(kModePosition);
+            }
+            ok = mode_ok &&
                  writeRegister(tmc6460_reg::kFocTargetPos, static_cast<uint32_t>(raw_pos));
             break;
         }
         case ControlMode::Velocity: {
-            const int32_t clamped_vel = clampI32(cmd.velocity_urad_s, cfg_.max_velocity_urad_s);
+            const int32_t clamped_vel = clampRangeI32(cmd.velocity_urad_s, cfg_.min_velocity_urad_s,
+                                                      cfg_.max_velocity_urad_s);
             const int32_t raw_vel = unscaleToI32(clamped_vel, cfg_.vel_scale_urad_s_per_count);
-            ok = writeRegister(tmc6460_reg::kMccMotionMode, kModeVelocity) &&
+            const bool mode_ok = (active_motion_mode_ == static_cast<uint8_t>(kModeVelocity)) ||
+                                 writeField(tmc6460_reg::kMccMotorMotion, kMotionModeMask,
+                                            kMotionModeShift, kModeVelocity);
+            if (mode_ok) {
+                active_motion_mode_ = static_cast<uint8_t>(kModeVelocity);
+            }
+            ok = mode_ok &&
                  writeRegister(tmc6460_reg::kFocTargetVel, static_cast<uint32_t>(raw_vel));
             break;
         }
         case ControlMode::Current: {
-            const int32_t clamped_ma = clampI32(cmd.current_ma, cfg_.max_current_ma);
-            const int32_t raw_curr = unscaleToI32(clamped_ma, cfg_.curr_scale_ma_per_count);
-            ok = writeRegister(tmc6460_reg::kMccMotionMode, kModeTorque) &&
-                 writeRegister(tmc6460_reg::kFocTargetCurr, static_cast<uint32_t>(raw_curr));
+            const int32_t clamped_ma =
+                clampRangeI32(cmd.current_ma, cfg_.min_current_ma, cfg_.max_current_ma);
+            const int32_t raw_curr = clampRangeI32(
+                unscaleToI32(clamped_ma, cfg_.curr_scale_ma_per_count), -32768, 32767);
+            /* FOC_PID_TORQUE_FLUX_TARGET (0x014E)：高 16 位为 Iq 力矩目标，低 16 位 Id=0 */
+            const uint32_t packed =
+                static_cast<uint32_t>(static_cast<uint16_t>(static_cast<int16_t>(raw_curr))) << 16U;
+            const bool mode_ok = (active_motion_mode_ == static_cast<uint8_t>(kModeTorque)) ||
+                                 writeField(tmc6460_reg::kMccMotorMotion, kMotionModeMask,
+                                            kMotionModeShift, kModeTorque);
+            if (mode_ok) {
+                active_motion_mode_ = static_cast<uint8_t>(kModeTorque);
+            }
+            ok = mode_ok && writeRegister(tmc6460_reg::kFocTargetCurr, packed);
             break;
         }
         default:

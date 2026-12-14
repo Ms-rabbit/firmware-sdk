@@ -60,6 +60,10 @@ class Kth7823 final : public IEncoder {
     void setZeroOffset(uint16_t offset_lsb) noexcept { cfg_.zero_offset_lsb = offset_lsb; }
     /*! \brief 获取当前机械零点偏置 (LSB) */
     uint16_t zeroOffset() const noexcept { return cfg_.zero_offset_lsb; }
+    /*! \brief 在线更新角度方向符号 (+1 正向，-1 反向) */
+    void setDirectionSign(int8_t sign) noexcept { cfg_.direction_sign = (sign < 0) ? -1 : 1; }
+    /*! \brief 获取当前角度方向符号 (+1 或 -1) */
+    int8_t directionSign() const noexcept { return cfg_.direction_sign; }
     /*! \brief 清除故障位掩码与消抖计数器 */
     void clearFault() noexcept;
 
