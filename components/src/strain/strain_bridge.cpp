@@ -42,6 +42,9 @@ bool StrainBridgeBase::init(bool auto_calibrate) noexcept {
         ch.filter_cfg = StrainFilterConfig{};
         ch.kf_x = static_cast<float>(kAdcMidLsb);
         ch.kf_p = 1.0f;
+        ch.mid_stuck_cnt = 0U;
+        ch.flat_cnt = 0U;
+        ch.prev_raw = 0xFFFFU;
     }
 
     if (!hw_ok) {
@@ -212,10 +215,29 @@ void StrainBridgeBase::checkErrors() noexcept {
     for (uint8_t i = 0U; i < channel_count_; ++i) {
         StrainChannelState &ch = channels_[i];
         const uint16_t raw = ch.raw_value;
+        if (raw == kAdcMidLsb) {
+            if (ch.mid_stuck_cnt < kMidStuckDebounceCnt) {
+                ++ch.mid_stuck_cnt;
+            }
+        } else {
+            ch.mid_stuck_cnt = 0U;
+        }
+        if (raw == ch.prev_raw) {
+            if (ch.flat_cnt < kFlatlineDebounceCnt) {
+                ++ch.flat_cnt;
+            }
+        } else {
+            ch.flat_cnt = 0U;
+            ch.prev_raw = raw;
+        }
+
         if (raw <= kUnderflowThreshold) {
             ch.error = StrainError::Underflow;
         } else if (raw >= kOverflowThreshold) {
             ch.error = StrainError::Overflow;
+        } else if ((ch.mid_stuck_cnt >= kMidStuckDebounceCnt) ||
+                   (ch.flat_cnt >= kFlatlineDebounceCnt)) {
+            ch.error = StrainError::Hardware;
         } else if (!ch.is_calibrated) {
             ch.error = StrainError::Uncalibrated;
         } else {

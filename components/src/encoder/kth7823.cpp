@@ -50,6 +50,8 @@ void Kth7823::clearFault() noexcept {
     disc_cnt_ = 0U;
     jump_cnt_ = 0U;
     fault_mask_ = 0U;
+    data_valid_ = false;
+    first_sample_done_ = false;
 }
 
 /*! \brief 执行一次 SPI 16-bit 采样，处理无应答、断线与异常跳变消抖 */

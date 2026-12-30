@@ -48,6 +48,9 @@ struct StrainChannelState {
     StrainFilterConfig filter_cfg{};
     float kf_x{2048.0f};
     float kf_p{1.0f};
+    uint16_t mid_stuck_cnt{0U};
+    uint16_t flat_cnt{0U};
+    uint16_t prev_raw{0xFFFFU};
 };
 
 /*! \brief 设备无关的应变片传感器阵列抽象接口 */
@@ -71,6 +74,8 @@ class StrainBridgeBase : public IStrainSensor {
     static constexpr uint16_t kOverflowThreshold = 4085U;
     static constexpr uint8_t kCalibrationSteps = 12U;
     static constexpr uint32_t kDefaultSettleDelayMs = 10U;
+    static constexpr uint16_t kMidStuckDebounceCnt = 200U;
+    static constexpr uint16_t kFlatlineDebounceCnt = 500U;
 
     StrainBridgeBase(const StrainBridgeBase &) = delete;
     StrainBridgeBase &operator=(const StrainBridgeBase &) = delete;

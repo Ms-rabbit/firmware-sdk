@@ -17,14 +17,15 @@ namespace sdk::motor {
 namespace tmc6460_reg {
 inline constexpr uint16_t kChipId = 0x0000U;
 inline constexpr uint16_t kStatusFlags = 0x0009U;
-inline constexpr uint16_t kEvents = 0x000AU;          /*!< CHIP.EVENTS (W1C 锁存事件标志) */
-inline constexpr uint16_t kAdcTempRaw = 0x0084U;      /*!< ADC.TEMP_RAW ([31:16]=TEMP_INT, [15:0]=TEMP_EXT) */
-inline constexpr uint16_t kMccAdcEvents = 0x00C4U;    /*!< MCC_ADC.EVENTS */
-inline constexpr uint16_t kMccAdcTempLimits = 0x00C7U;/*!< MCC_ADC.TEMP_LIMITS */
+inline constexpr uint16_t kEvents = 0x000AU; /*!< CHIP.EVENTS (W1C 锁存事件标志) */
+inline constexpr uint16_t kAdcTempRaw =
+    0x0084U; /*!< ADC.TEMP_RAW ([31:16]=TEMP_INT, [15:0]=TEMP_EXT) */
+inline constexpr uint16_t kMccAdcEvents = 0x00C4U; /*!< MCC_ADC.EVENTS */
+inline constexpr uint16_t kMccAdcTempLimits = 0x00C7U; /*!< MCC_ADC.TEMP_LIMITS */
 inline constexpr uint16_t kMccMotorMotion = 0x0100U;
 inline constexpr uint16_t kMccGdrv = 0x0101U;
 inline constexpr uint16_t kMccPwm = 0x0102U;
-inline constexpr uint16_t kMccStatus = 0x0105U;       /*!< MCC_CONFIG.MCC_STATUS (CH1..3 过温状态/事件) */
+inline constexpr uint16_t kMccStatus = 0x0105U; /*!< MCC_CONFIG.MCC_STATUS (CH1..3 过温状态/事件) */
 inline constexpr uint16_t kFocTargetCurr = 0x014EU;
 inline constexpr uint16_t kFocTargetVel = 0x0150U;
 inline constexpr uint16_t kFocTargetPos = 0x0152U;
@@ -36,25 +37,48 @@ inline constexpr uint16_t kMccMotionMode = kMccMotorMotion; /*!< 兼容旧别名
 
 /*! \brief TMC6460 CHIP.STATUS_FLAGS (0x0009) / CHIP.EVENTS (0x000A) 关键位掩码 */
 namespace tmc6460_flag {
-inline constexpr uint32_t kShortUvMask = 0x00001070U;     /*!< Bits 4,5,6,12: CP/UV/PWR/SHRT 硬件故障 */
-inline constexpr uint32_t kTempLimitFail = 0x00000400U;   /*!< Bit 10: TEMP_LIMIT_FAIL_STATUS (片内结温 > 165°C) */
-inline constexpr uint32_t kOtFail = 0x00002000U;          /*!< Bit 13: OT_FAIL_STATUS (驱动级过温关断 > 165°C) */
+inline constexpr uint32_t kResetEvent =
+    0x00000001U; /*!< Bit 0: RST_EVENT (CHIP.EVENTS 专用：芯片复位) */
+inline constexpr uint32_t kSpiFail = 0x00000002U; /*!< Bit 1: SPI_FAIL (超时/帧长错误) */
+inline constexpr uint32_t kVcciofFail = 0x00000008U; /*!< Bit 3: VCCIOF_FAIL (<1.85V) */
+inline constexpr uint32_t kShortUvMask = 0x00001070U; /*!< Bits 4,5,6,12: CP/UV/PWR/SHRT 硬件故障 */
+inline constexpr uint32_t kClkPllFail = 0x00000080U; /*!< Bit 7: CLK_PLL_FAIL */
+inline constexpr uint32_t kExtResFail = 0x00000100U; /*!< Bit 8: EXT_RES_FAIL */
+inline constexpr uint32_t kAdcFail = 0x00000200U; /*!< Bit 9: ADC_FAIL */
+inline constexpr uint32_t kTempLimitFail =
+    0x00000400U; /*!< Bit 10: TEMP_LIMIT_FAIL_STATUS (片内结温 > 165°C) */
+inline constexpr uint32_t kVelFail = 0x00000800U; /*!< Bit 11: VEL_FAIL (>599Hz 驱动级自动关断) */
+inline constexpr uint32_t kOtFail =
+    0x00002000U; /*!< Bit 13: OT_FAIL_STATUS (驱动级过温关断 > 165°C) */
 inline constexpr uint32_t kOvertempMask = kTempLimitFail | kOtFail;
-inline constexpr uint32_t kOvertempWarn = 0x20000000U;    /*!< Bit 29: OVERTEMP_WARN_STATUS */
-inline constexpr uint32_t kSysReadyState = 0x40000000U;   /*!< Bit 30: SYS_READY_STATE (功率级失能) */
-inline constexpr uint32_t kGdrvOnState = 0x80000000U;     /*!< Bit 31: GDRV_ON_STATE (功率级使能) */
+inline constexpr uint32_t kOvVmFail = 0x10000000U; /*!< Bit 28: OV_VM_LIMIT_FAIL (母线过压) */
+inline constexpr uint32_t kOvertempWarn = 0x20000000U; /*!< Bit 29: OVERTEMP_WARN_STATUS */
+inline constexpr uint32_t kSysReadyState = 0x40000000U; /*!< Bit 30: SYS_READY_STATE (功率级失能) */
+inline constexpr uint32_t kGdrvOnState = 0x80000000U; /*!< Bit 31: GDRV_ON_STATE (功率级使能) */
+
+/*!< 非过温类致命状态/事件掩码（避免与 kOvertempMask 重叠） */
+inline constexpr uint32_t kNonOtFatalStatusMask =
+    kVcciofFail | kShortUvMask | kClkPllFail | kAdcFail | kVelFail;
+inline constexpr uint32_t kNonOtFatalEventMask = kResetEvent | kNonOtFatalStatusMask;
+/*!< 纳入 kAnyChipEvent 上报的全部真实芯片事件位 (0x30003FFB，过滤 Bit15/Bit25/Bit30/Bit31) */
+inline constexpr uint32_t kRealChipEventMask =
+    kNonOtFatalEventMask | kSpiFail | kExtResFail | kOvertempMask | kOvVmFail | kOvertempWarn;
 }  // namespace tmc6460_flag
 
 /*! \brief TMC6460 精简诊断状态位（用于 CAN/USB 遥测与故障 sub_reason 映射） */
 namespace tmc6460_diag {
-inline constexpr uint8_t kGdrvOn = 0x01U;             /*!< Bit0: 硬件功率级使能中 (GDRV_ON_STATE=1) */
-inline constexpr uint8_t kChipTempWarn = 0x02U;       /*!< Bit1: 芯片结温软预警 (>= warn 阈值) */
+inline constexpr uint8_t kGdrvOn = 0x01U; /*!< Bit0: 硬件功率级使能中 (GDRV_ON_STATE=1) */
+inline constexpr uint8_t kChipTempWarn = 0x02U; /*!< Bit1: 芯片结温软预警 (>= warn 阈值) */
 inline constexpr uint8_t kChipTempSoftCutoff = 0x04U; /*!< Bit2: 芯片结温软切断 (>= cutoff 阈值) */
-inline constexpr uint8_t kChipHwOvertemp = 0x08U;     /*!< Bit3: 芯片 165°C 硬件热关断 (OT_FAIL/TEMP_LIMIT_FAIL) */
-inline constexpr uint8_t kUnexpectedDisable = 0x10U;  /*!< Bit4: 软件使能中但 GDRV_ON_STATE 异常归零 */
-inline constexpr uint8_t kShortOrUvFault = 0x20U;     /*!< Bit5: 短路/欠压/电荷泵硬件故障 */
-inline constexpr uint8_t kDriverStateFault = 0x40U;   /*!< Bit6: 驱动状态机处于 ControlState::Fault (含 SPI 离线) */
-inline constexpr uint8_t kAnyChipEvent = 0x80U;       /*!< Bit7: CHIP.EVENTS (0x000A) 存在非零硬件事件位 (Bits 0..29) */
+inline constexpr uint8_t kChipHwOvertemp =
+    0x08U; /*!< Bit3: 芯片 165°C 硬件热关断 (OT_FAIL/TEMP_LIMIT_FAIL) */
+inline constexpr uint8_t kUnexpectedDisable =
+    0x10U; /*!< Bit4: 软件使能中但 GDRV_ON_STATE 异常归零 */
+inline constexpr uint8_t kShortOrUvFault = 0x20U; /*!< Bit5: 短路/欠压/电荷泵/复位/过频等硬件故障 */
+inline constexpr uint8_t kDriverStateFault =
+    0x40U; /*!< Bit6: 驱动状态机处于 ControlState::Fault (含 SPI 离线) */
+inline constexpr uint8_t kAnyChipEvent =
+    0x80U; /*!< Bit7: CHIP.EVENTS (0x000A) 存在真实硬件事件位 */
 }  // namespace tmc6460_diag
 
 /*! \brief TMC6460 启动阶段可选寄存器写入项（支持整寄存器直写、读-改-写掩码与可选延时） */
@@ -157,11 +181,13 @@ class Tmc6460MotorDriver final : public IMotorDriver {
     /*! \brief 获取精简诊断状态位掩码 (见 tmc6460_diag) */
     uint8_t diagStatusFlags() const noexcept { return diag_flags_; }
     /*! \brief 是否处于芯片结温预警状态 */
-    bool isChipTempWarn() const noexcept { return (diag_flags_ & tmc6460_diag::kChipTempWarn) != 0U; }
+    bool isChipTempWarn() const noexcept {
+        return (diag_flags_ & tmc6460_diag::kChipTempWarn) != 0U;
+    }
     /*! \brief 是否已触发芯片过温切断（软切断或 165°C 硬件热关断） */
     bool isChipOvertempCutoff() const noexcept {
-        return (diag_flags_ & (tmc6460_diag::kChipTempSoftCutoff | tmc6460_diag::kChipHwOvertemp)) !=
-               0U;
+        return (diag_flags_ &
+                (tmc6460_diag::kChipTempSoftCutoff | tmc6460_diag::kChipHwOvertemp)) != 0U;
     }
     /*! \brief 是否已触发芯片异常失能/短路/欠压 */
     bool isChipDriverFault() const noexcept {

@@ -96,7 +96,7 @@ bool Tmc6460MotorDriver::readRegister(uint16_t addr, uint32_t &out_val) noexcept
         return false;
     }
 
-    /* 第 2 帧：移出目标寄存器 32-bit 大端数据 */
+    /* 第 2 帧：移出目标寄存器 32-bit 大端数据（暂去掉 echoed_addr 拦截，避免切 CPOL 首帧误判离线） */
     uint8_t frame2[6] = {addr_hi, addr_lo, 0U, 0U, 0U, 0U};
     const bool ok = hw_.spi_transfer(ctx_, frame2, sizeof(frame2));
     recordCommResult(ok);
@@ -325,8 +325,8 @@ void Tmc6460MotorDriver::pollThermalDiag(uint32_t now_ms) noexcept {
     last_diag_poll_ms_ = now_ms;
     diag_polled_once_ = true;
 
-    const bool is_running =
-        (state_ == ControlState::Running) && (active_motion_mode_ != static_cast<uint8_t>(kModeStopped));
+    const bool is_running = (state_ == ControlState::Running) &&
+                            (active_motion_mode_ != static_cast<uint8_t>(kModeStopped));
     const uint8_t step = diag_poll_step_;
     diag_poll_step_ = static_cast<uint8_t>((diag_poll_step_ + 1U) & 0x03U);
 
@@ -338,7 +338,8 @@ void Tmc6460MotorDriver::pollThermalDiag(uint32_t now_ms) noexcept {
             constexpr float kLsbToVolt = 1.25f / 32768.0f;
             constexpr float kVoltOffset = 0.622f;
             constexpr float kDegPerVolt = 1250.0f / 3.0f;
-            const float tj = (static_cast<float>(temp_int) * kLsbToVolt - kVoltOffset) * kDegPerVolt;
+            const float tj =
+                (static_cast<float>(temp_int) * kLsbToVolt - kVoltOffset) * kDegPerVolt;
             if (std::isfinite(tj)) {
                 die_temp_degc_ = tj;
                 die_temp_valid_ = true;
@@ -355,7 +356,7 @@ void Tmc6460MotorDriver::pollThermalDiag(uint32_t now_ms) noexcept {
             }
         }
     } else if (step == 1U) {
-        /* Step 1: 读取 0x0009 CHIP.STATUS_FLAGS（检测 165°C 硬件热关断与运行期短路/欠压） */
+        /* Step 1: 读取 0x0009 CHIP.STATUS_FLAGS（仅对过温与原 kShortUvMask 锁存断电） */
         uint32_t flags = 0U;
         if (readRegister(tmc6460_reg::kStatusFlags, flags)) {
             status_flags_ = flags;
@@ -370,23 +371,33 @@ void Tmc6460MotorDriver::pollThermalDiag(uint32_t now_ms) noexcept {
             if (is_running && ((flags & tmc6460_flag::kShortUvMask) != 0U)) {
                 latchDriverFault(tmc6460_diag::kShortOrUvFault);
             }
-            /* 仅当显式开启 detect_unexpected_disable 且处于真正运动输出态时才判定异常退使能 */
-            if (cfg_.detect_unexpected_disable && is_running) {
+            /* 当软件处于 Running 输出态但实测 GDRV_ON=0 时：
+             * - 若开启 detect_unexpected_disable：锁存异常退使能故障；
+             * - 否则（默认）：自动重拉 DRV_EN 与 DRV_EN_BIT 恢复功率级，消除“假使能瘫痪” */
+            if (is_running && state_ != ControlState::Fault &&
+                ((flags & tmc6460_flag::kGdrvOnState) == 0U)) {
                 if (enable_grace_polls_ > 0U) {
                     --enable_grace_polls_;
-                } else if ((flags & tmc6460_flag::kGdrvOnState) == 0U) {
+                } else if (cfg_.detect_unexpected_disable) {
                     latchDriverFault(tmc6460_diag::kUnexpectedDisable);
+                } else {
+                    if (hw_.set_enable_pin != nullptr) {
+                        hw_.set_enable_pin(ctx_, true);
+                    }
+                    (void)writeField(tmc6460_reg::kMccPwm, kPwmChopMask, kPwmChopShift,
+                                     kPwmChopCenterAligned);
+                    (void)writeField(tmc6460_reg::kMccGdrv, kGdrvDrvEnMask, kGdrvDrvEnShift, 1U);
+                    active_motion_mode_ = static_cast<uint8_t>(kModeStopped);
+                    enable_grace_polls_ = 1U;
                 }
             }
         }
     } else if (step == 2U) {
-        /* Step 2: 读取 0x000A CHIP.EVENTS（仅在存在真实故障/过温预警位时置位 kAnyChipEvent，过滤正常状态位 Bit15/Bit25） */
+        /* Step 2: 读取 0x000A CHIP.EVENTS（新掩码仅用于 kAnyChipEvent 上报，锁存断电保持原 kShortUvMask） */
         uint32_t events = 0U;
         if (readRegister(tmc6460_reg::kEvents, events)) {
             chip_events_ = events;
-            constexpr uint32_t kRealChipFaultMask =
-                tmc6460_flag::kShortUvMask | tmc6460_flag::kOvertempMask | tmc6460_flag::kOvertempWarn;
-            if ((events & kRealChipFaultMask) != 0U) {
+            if ((events & tmc6460_flag::kRealChipEventMask) != 0U) {
                 diag_flags_ |= tmc6460_diag::kAnyChipEvent;
             } else {
                 diag_flags_ &= static_cast<uint8_t>(~tmc6460_diag::kAnyChipEvent);
@@ -407,7 +418,7 @@ void Tmc6460MotorDriver::pollThermalDiag(uint32_t now_ms) noexcept {
     }
 }
 
-/*! \brief 拉高硬件使能脚、置位 GDRV.DRV_EN_BIT 与中心对齐 PWM 并进入 Enabled 状态 */
+/*! \brief 先清历史事件、配置中心对齐 PWM、再拉高硬件使能脚并置位 GDRV.DRV_EN_BIT */
 SendResult Tmc6460MotorDriver::enable() noexcept {
     if (!initialized_) {
         return SendResult::NotReady;
@@ -418,17 +429,19 @@ SendResult Tmc6460MotorDriver::enable() noexcept {
     if (state_ == ControlState::Enabled || state_ == ControlState::Running) {
         return SendResult::Queued;
     }
-    if (hw_.set_enable_pin != nullptr) {
-        hw_.set_enable_pin(ctx_, true);
-    }
-    if (!writeField(tmc6460_reg::kMccGdrv, kGdrvDrvEnMask, kGdrvDrvEnShift, 1U) ||
-        !writeField(tmc6460_reg::kMccPwm, kPwmChopMask, kPwmChopShift, kPwmChopCenterAligned)) {
-        return SendResult::Blocked;
-    }
     if (cfg_.poll_thermal_diag) {
+        /* 必须在开启功率级前清除历史事件，禁止使能后再清导致开机瞬态故障证据丢失 */
         (void)writeRegister(tmc6460_reg::kEvents, 0xFFFFFFFFU);
         (void)writeRegister(tmc6460_reg::kMccStatus, 0x01C00000U);
         enable_grace_polls_ = 1U;
+    }
+    if (hw_.set_enable_pin != nullptr) {
+        hw_.set_enable_pin(ctx_, true);
+    }
+    /* 先确保 PWM 中心对齐模式就绪，最后再置位 DRV_EN_BIT 打开功率级 */
+    if (!writeField(tmc6460_reg::kMccPwm, kPwmChopMask, kPwmChopShift, kPwmChopCenterAligned) ||
+        !writeField(tmc6460_reg::kMccGdrv, kGdrvDrvEnMask, kGdrvDrvEnShift, 1U)) {
+        return SendResult::Blocked;
     }
     state_ = ControlState::Enabled;
     return SendResult::Queued;
